@@ -164,4 +164,207 @@ app.post("/api/auth/anon", async (req, res) => {
     }
 
     const staffResult = await pool.query(
-      `SELECT id, eduid_identifier, full_name, password_hash
+      `SELECT id, eduid_identifier, full_name, password_hash, role, is_active
+       FROM authorized_staff
+       WHERE LOWER(TRIM(eduid_identifier)) = $1
+       LIMIT 1`,
+      [cleanEmail]
+    );
+
+    if (staffResult.rows.length > 0) {
+      const staff = staffResult.rows[0];
+      if (staff.is_active === false) {
+        return res.status(403).json({ error: "Ez az admin fiók jelenleg inaktív." });
+      }
+      if (!verifyStaffPassword(cleanPassword, staff.password_hash)) {
+        return res.status(401).json({ error: "Hibás admin jelszó." });
+      }
+      const token = createAdminToken({
+        id: staff.id,
+        email: staff.eduid_identifier,
+        role: staff.role || "admin",
+      });
+      return res.status(200).json({
+        role: "admin",
+        token,
+        adminEmail: staff.eduid_identifier,
+        adminName: staff.full_name,
+        message: "Sikeres admin belépés.",
+      });
+    }
+
+    const emailHash = buildEmailHash(cleanEmail);
+    const anonToken = buildAnonToken(cleanEmail, cleanPassword);
+
+    const existing = await pool.query(
+      "SELECT id, anon_user_token, created_at, last_login FROM users WHERE email_hash = $1",
+      [emailHash]
+    );
+
+    if (existing.rows.length > 0) {
+      if (existing.rows[0].anon_user_token !== anonToken) {
+        return res.status(401).json({
+          error: "Ezzel az e-mail-címmel már beléptek korábban, de a megadott jelszó hibás.",
+        });
+      }
+
+      const updated = await pool.query(
+        "UPDATE users SET last_login = NOW() WHERE id = $1 RETURNING id, anon_user_token, created_at, last_login",
+        [existing.rows[0].id]
+      );
+
+      return res.status(200).json({
+        role: "user",
+        user: updated.rows[0],
+        message: "Üdvözöljük újra! Sikeres anonim belépés.",
+      });
+    }
+
+    const inserted = await pool.query(
+      "INSERT INTO users (email_hash, anon_user_token, created_at, last_login) VALUES ($1, $2, NOW(), NOW()) RETURNING id, anon_user_token, created_at, last_login",
+      [emailHash, anonToken]
+    );
+
+    return res.status(201).json({
+      role: "user",
+      user: inserted.rows[0],
+      message: "Új anonim azonosító létrehozva és beléptetve.",
+    });
+  } catch (err) {
+    console.error("Auth hiba:", err);
+    return res.status(500).json({ error: "Szerverhiba az azonosítás során." });
+  }
+});
+
+app.get("/api/surveys", async (_req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT id, number, title, description, estimated_time, forms_url, updated_at FROM surveys ORDER BY number ASC"
+    );
+    return res.status(200).json({ surveys: result.rows.length > 0 ? result.rows : DEFAULT_SURVEYS });
+  } catch (err) {
+    console.error("Kérdőívek lekérési hiba:", err);
+    return res.status(200).json({ surveys: DEFAULT_SURVEYS });
+  }
+});
+
+app.post("/api/responses/bulk", async (req, res) => {
+  try {
+    const { secret, anon_user_token, survey_number, answers } = req.body || {};
+
+    if (secret !== WEBHOOK_SECRET) {
+      return res.status(401).json({ error: "Érvénytelen webhook kulcs." });
+    }
+
+    const token = String(anon_user_token || "").trim();
+    const sNum = String(survey_number || "").trim();
+
+    if (!token || !sNum || !Array.isArray(answers) || answers.length === 0) {
+      return res.status(400).json({ error: "Hiányzó adatok (token, kérdőívszám vagy válaszlista)." });
+    }
+
+    const userLookup = await pool.query("SELECT id FROM users WHERE anon_user_token = $1", [token]);
+    const userId = userLookup.rows[0]?.id || null;
+
+    let insertedCount = 0;
+    for (const item of answers) {
+      if (!item?.question) continue;
+      const formattedAnswer = Array.isArray(item.answer)
+        ? item.answer.join(", ")
+        : String(item.answer ?? "").trim();
+
+      await pool.query(
+        `INSERT INTO survey_responses (user_id, anon_user_token, survey_number, question_text, answer_text, submitted_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
+        [userId, token, sNum, String(item.question).trim(), formattedAnswer]
+      );
+      insertedCount++;
+    }
+
+    return res.status(201).json({
+      success: true,
+      insertedCount,
+      message: "Válaszok kérdésenként elmentve.",
+    });
+  } catch (err) {
+    console.error("Bulk mentési hiba:", err);
+    return res.status(500).json({ error: "Szerverhiba a válaszok mentésekor." });
+  }
+});
+
+app.get("/api/responses", async (req, res) => {
+  try {
+    const token = String(req.query.anon_user_token || "").trim();
+    if (!token) return res.status(400).json({ error: "Hiányzó anon_user_token." });
+
+    const rows = await pool.query(
+      `SELECT id, user_id, survey_number, question_text, answer_text, submitted_at
+       FROM survey_responses
+       WHERE anon_user_token = $1
+       ORDER BY submitted_at DESC, id ASC`,
+      [token]
+    );
+
+    return res.status(200).json({ responses: rows.rows });
+  } catch (err) {
+    console.error("Saját válaszok lekérési hiba:", err);
+    return res.status(500).json({ error: "Szerverhiba a válaszok lekérésekor." });
+  }
+});
+
+app.put("/api/admin/surveys", requireAdmin, async (req, res) => {
+  try {
+    const { surveys } = req.body || {};
+    if (!Array.isArray(surveys)) return res.status(400).json({ error: "Érvénytelen kérdőívlista." });
+
+    for (const item of surveys) {
+      if (!item?.number) continue;
+      await pool.query(
+        `INSERT INTO surveys (number, title, description, estimated_time, forms_url, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         ON CONFLICT (number)
+         DO UPDATE SET forms_url = EXCLUDED.forms_url, updated_at = NOW()`,
+        [
+          String(item.number).trim(),
+          String(item.title || `Kérdőív ${item.number}`).trim(),
+          String(item.description || "").trim(),
+          String(item.estimated_time || "5 perc").trim(),
+          String(item.forms_url || "").trim(),
+        ]
+      );
+    }
+
+    const updated = await pool.query(
+      "SELECT id, number, title, description, estimated_time, forms_url, updated_at FROM surveys ORDER BY number ASC"
+    );
+
+    return res.status(200).json({ surveys: updated.rows, message: "Google Forms linkek sikeresen elmentve." });
+  } catch (err) {
+    console.error("Admin mentési hiba:", err);
+    return res.status(500).json({ error: "Szerverhiba a linkek mentésekor." });
+  }
+});
+
+app.get("/api/admin/responses", requireAdmin, async (_req, res) => {
+  try {
+    const rows = await pool.query(
+      `SELECT r.id, r.user_id, r.anon_user_token, r.survey_number, r.question_text, r.answer_text, r.submitted_at, s.title AS survey_title
+       FROM survey_responses r
+       LEFT JOIN surveys s ON s.number = r.survey_number
+       ORDER BY r.submitted_at DESC, r.id ASC`
+    );
+    return res.status(200).json({ responses: rows.rows });
+  } catch (err) {
+    console.error("Admin válaszok lekérési hiba:", err);
+    return res.status(500).json({ error: "Szerverhiba az eredmények betöltésekor." });
+  }
+});
+
+app.use((err, _req, res, _next) => {
+  console.error("Kezeletlen szerverhiba:", err);
+  res.status(500).json({ error: "Váratlan szerverhiba történt." });
+});
+
+app.listen(PORT, () => {
+  console.log(`A szerver fut a http://localhost:${PORT} címen`);
+});
