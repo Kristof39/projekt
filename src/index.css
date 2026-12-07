@@ -1,0 +1,172 @@
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600&display=swap");
+@import "tailwindcss";
+
+:root {
+  --sze-navy: #242943;
+  --sze-cyan: #50adc9;
+  --sze-navy-soft: color-mix(in srgb, var(--sze-navy) 72%, white);
+  --sze-cyan-soft: color-mix(in srgb, var(--sze-cyan) 18%, white);
+  --page-background: color-mix(in srgb, var(--sze-navy) 88%, black);
+  --text-on-dark: color-mix(in srgb, var(--sze-cyan) 4%, white);
+  --text-on-dark-muted: color-mix(in srgb, var(--sze-cyan) 38%, white);
+  font-family: "Montserrat", sans-serif;
+  font-weight: 300;
+  color: var(--text-on-dark);
+  background: var(--page-background);
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; background: var(--page-background); }
+a { color: inherit; text-decoration: none; }
+.shell { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
+main {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 82% 9%, color-mix(in srgb, var(--sze-cyan) 30%, transparent) 0, transparent 29%),
+    radial-gradient(circle at 8% 34%, color-mix(in srgb, var(--sze-cyan) 13%, transparent) 0, transparent 24%),
+    radial-gradient(circle at 78% 74%, color-mix(in srgb, var(--sze-cyan) 10%, transparent) 0, transparent 27%),
+    linear-gradient(145deg, color-mix(in srgb, var(--sze-navy) 93%, black), var(--sze-navy) 48%, color-mix(in srgb, var(--sze-navy) 78%, var(--sze-cyan)));
+  background-attachment: fixed;
+}
+
+.nav {
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid color-mix(in srgb, white 16%, transparent);
+}
+
+.brand { display: flex; align-items: center; font: 600 15px "Montserrat", sans-serif; letter-spacing: -.02em; }
+.university-logo { display: flex; align-items: center; width: 205px; }
+.university-logo img { display: block; width: 100%; height: auto; filter: brightness(0) invert(1); }
+.nav-actions { display: flex; align-items: center; gap: 28px; }
+.nav-link { font-size: 14px; color: var(--text-on-dark-muted); transition: color .2s; }
+.nav-link:hover { color: var(--sze-cyan); }
+.login-button { display: inline-flex; align-items: center; gap: 9px; padding: 11px 16px; border: 1px solid color-mix(in srgb, var(--sze-cyan) 54%, transparent); border-radius: 5px; color: var(--text-on-dark); background: color-mix(in srgb, var(--sze-cyan) 10%, transparent); font: 600 13px "Montserrat", sans-serif; cursor: pointer; transition: color .2s, background .2s, border-color .2s, transform .2s; }
+.login-button:hover { color: var(--sze-navy); background: var(--sze-cyan); border-color: var(--sze-cyan); transform: translateY(-1px); }
+.login-button svg { width: 18px; height: 18px; }
+
+.hero { min-height: 610px; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center; gap: 72px; padding-top: 62px; padding-bottom: 78px; }
+.hero-copy { max-width: 680px; }
+.eyebrow { display: flex; align-items: center; gap: 10px; margin-bottom: 30px; color: var(--sze-cyan); text-transform: uppercase; letter-spacing: .14em; font-size: 12px; font-weight: 600; }
+.eyebrow span { width: 32px; height: 1px; background: var(--sze-cyan); }
+h1, h2 { margin: 0; font-family: "Montserrat", sans-serif; font-weight: 600; letter-spacing: -.045em; }
+h1 { max-width: 720px; font-size: clamp(48px, 5.2vw, 76px); line-height: 1.04; }
+.lede { max-width: 610px; margin: 28px 0 36px; color: var(--text-on-dark-muted); font-size: 18px; line-height: 1.72; }
+.actions { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.primary-button { display: inline-flex; align-items: center; gap: 14px; padding: 17px 23px; border-radius: 4px; color: var(--sze-navy); background: var(--sze-cyan); font-size: 14px; font-weight: 600; box-shadow: 0 12px 30px color-mix(in srgb, black 24%, transparent); transition: transform .2s, background .2s; }
+.primary-button:hover { background: white; transform: translateY(-2px); }
+.primary-button svg, .text-link svg { width: 18px; height: 18px; }
+.time-note { color: var(--text-on-dark-muted); font-size: 13px; }
+
+.visual { position: relative; height: 430px; display: grid; place-items: center; }
+.visual::before { content: ""; position: absolute; inset: 30px; border-radius: 50%; background: color-mix(in srgb, var(--sze-cyan) 18%, transparent); box-shadow: 0 0 90px color-mix(in srgb, var(--sze-cyan) 14%, transparent); }
+.orbit { position: absolute; border: 1px solid color-mix(in srgb, var(--sze-cyan) 48%, transparent); border-radius: 50%; }
+.orbit-one { inset: 0 40px; transform: rotate(-13deg); }
+.orbit-two { inset: 55px 0; transform: rotate(24deg); }
+.balance-card { position: relative; z-index: 1; width: min(390px, 85%); padding: 30px; border: 1px solid color-mix(in srgb, var(--sze-navy) 12%, transparent); border-radius: 8px; color: var(--sze-navy); background: rgba(255,255,255,.86); box-shadow: 0 26px 60px color-mix(in srgb, black 22%, transparent); backdrop-filter: blur(10px); }
+.mini-label { color: var(--sze-cyan); text-transform: uppercase; letter-spacing: .13em; font-size: 10px; font-weight: 600; }
+.balance-row { display: grid; grid-template-columns: 1fr 60px 1fr; align-items: center; gap: 15px; padding: 38px 0 32px; }
+.balance-row div:first-child, .balance-row div:last-child { display: flex; flex-direction: column; gap: 5px; }
+.balance-row strong { font: 600 15px "Montserrat", sans-serif; }
+.balance-row span { color: var(--sze-navy-soft); font-size: 12px; }
+.balance-line { position: relative; height: 1px; background: color-mix(in srgb, var(--sze-cyan) 45%, white); }
+.balance-line i { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; border: 3px solid var(--sze-cyan); border-radius: 50%; background: white; transform: translate(-50%, -50%); }
+.insight { display: flex; align-items: center; gap: 12px; padding-top: 20px; border-top: 1px solid color-mix(in srgb, var(--sze-navy) 12%, white); }
+.insight p { margin: 0; color: var(--sze-navy-soft); font-size: 12px; }
+.insight-icon { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 50%; color: #fff; background: var(--sze-cyan); font: 600 12px "Montserrat", sans-serif; }
+.dot { position: absolute; z-index: 2; width: 11px; height: 11px; border-radius: 50%; background: var(--sze-cyan); box-shadow: 0 0 0 6px color-mix(in srgb, var(--sze-navy) 65%, transparent); }
+.dot-one { top: 34px; left: 22%; }
+.dot-two { right: 5%; bottom: 30%; background: var(--sze-navy); }
+.dot-three { bottom: 12px; left: 30%; width: 7px; height: 7px; }
+
+.surveys { padding-top: 96px; padding-bottom: 110px; }
+.surveys-heading { display: grid; grid-template-columns: 1fr .75fr; align-items: end; gap: 80px; margin-bottom: 42px; }
+.surveys-heading .section-index { margin-bottom: 16px; color: var(--sze-cyan); }
+.surveys-heading h2 { font-size: clamp(34px, 4vw, 52px); line-height: 1.12; }
+.surveys-heading p { margin: 0; color: var(--text-on-dark-muted); font-size: 15px; line-height: 1.7; }
+.survey-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.survey-card { min-height: 235px; perspective: 1000px; outline: none; }
+.survey-card-inner { position: relative; display: block; width: 100%; height: 100%; min-height: 235px; transform-style: preserve-3d; transition: transform .65s cubic-bezier(.2,.75,.25,1); }
+.survey-card:hover .survey-card-inner, .survey-card:focus .survey-card-inner { transform: rotateY(180deg); }
+.survey-face { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 28px; border: 1px solid color-mix(in srgb, var(--sze-navy) 12%, transparent); border-radius: 9px; backface-visibility: hidden; box-shadow: 0 13px 36px color-mix(in srgb, var(--sze-navy) 10%, transparent); }
+.survey-front { color: var(--sze-navy); background: rgba(255,255,255,.88); }
+.survey-card:nth-child(2) .survey-front, .survey-card:nth-child(5) .survey-front { background: color-mix(in srgb, var(--sze-cyan) 13%, white); }
+.survey-card:nth-child(3) .survey-front, .survey-card:nth-child(6) .survey-front { background: color-mix(in srgb, var(--sze-navy) 6%, white); }
+.survey-number { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--sze-navy); background: var(--sze-cyan-soft); font: 600 12px "Montserrat", sans-serif; letter-spacing: .08em; }
+.survey-card:nth-child(3n) .survey-number { color: var(--sze-navy); background: color-mix(in srgb, var(--sze-navy) 10%, white); }
+.survey-title { max-width: 250px; margin-top: 28px; font: 600 21px/1.3 "Montserrat", sans-serif; letter-spacing: -.025em; }
+.survey-meta { display: flex; align-items: center; justify-content: space-between; margin-top: auto; color: var(--sze-navy-soft); font-size: 12px; }
+.survey-meta svg, .survey-start svg { width: 17px; height: 17px; }
+.survey-back { justify-content: space-between; color: #fff; background: var(--sze-navy); transform: rotateY(180deg); }
+.survey-description { max-width: 290px; font: 300 17px/1.55 "Montserrat", sans-serif; letter-spacing: -.015em; }
+.survey-back .mini-label { color: var(--sze-cyan); }
+.survey-start { display: flex; align-items: center; justify-content: space-between; padding-top: 17px; border-top: 1px solid rgba(255,255,255,.18); color: var(--sze-cyan); font-size: 13px; font-weight: 600; }
+
+.study-strip { padding: 92px 0; color: #f7f9fc; background: color-mix(in srgb, var(--sze-navy) 88%, black); }
+.study-grid { display: grid; grid-template-columns: .8fr 1.2fr; gap: 100px; }
+.section-index { display: block; margin-bottom: 24px; color: var(--sze-cyan); font-size: 12px; font-weight: 600; letter-spacing: .12em; }
+.study-strip h2, .participate h2 { font-size: clamp(32px, 3.5vw, 48px); line-height: 1.15; }
+.study-copy > p { margin: 0 0 34px; color: color-mix(in srgb, var(--sze-cyan) 42%, white); line-height: 1.7; font-size: 16px; }
+ul { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+li > span { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: color-mix(in srgb, var(--sze-cyan) 18%, transparent); color: var(--sze-cyan); }
+li svg { width: 14px; height: 14px; }
+
+.participate { display: grid; grid-template-columns: 1.2fr .8fr; align-items: end; gap: 80px; padding-top: 100px; padding-bottom: 100px; }
+.participate h2 { max-width: 660px; margin-top: 18px; }
+.participate-action p { margin: 0 0 24px; color: var(--text-on-dark-muted); line-height: 1.65; font-size: 14px; }
+.text-link { display: inline-flex; align-items: center; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--sze-cyan); color: var(--text-on-dark); font-size: 14px; font-weight: 600; }
+footer { display: flex; justify-content: space-between; padding-top: 28px; padding-bottom: 28px; border-top: 1px solid color-mix(in srgb, white 16%, transparent); color: var(--text-on-dark-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+
+.login-overlay { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--sze-navy) 76%, transparent); backdrop-filter: blur(12px); }
+.login-panel { position: relative; width: min(460px, 100%); padding: 44px; border: 1px solid color-mix(in srgb, var(--sze-cyan) 28%, transparent); border-radius: 12px; color: var(--sze-navy); background: color-mix(in srgb, white 96%, var(--sze-cyan)); box-shadow: 0 32px 90px color-mix(in srgb, black 38%, transparent); }
+.login-close { position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; color: var(--sze-navy-soft); background: color-mix(in srgb, var(--sze-navy) 7%, transparent); cursor: pointer; transition: color .2s, background .2s; }
+.login-close:hover { color: white; background: var(--sze-navy); }
+.login-close svg { width: 18px; height: 18px; }
+.login-kicker { color: var(--sze-cyan); text-transform: uppercase; letter-spacing: .14em; font-size: 10px; font-weight: 600; }
+.login-panel h2 { margin-top: 12px; font-size: 38px; }
+.login-intro { margin: 16px 0 28px; color: var(--sze-navy-soft); font-size: 14px; line-height: 1.65; }
+.login-form { display: grid; gap: 18px; }
+.login-form label { display: grid; gap: 8px; color: var(--sze-navy); font-size: 12px; font-weight: 600; }
+.login-form input { width: 100%; padding: 14px 15px; border: 1px solid color-mix(in srgb, var(--sze-navy) 18%, transparent); border-radius: 5px; outline: none; color: var(--sze-navy); background: white; font: 300 14px "Montserrat", sans-serif; transition: border-color .2s, box-shadow .2s; }
+.login-form input::placeholder { color: color-mix(in srgb, var(--sze-navy) 38%, white); }
+.login-form input:focus { border-color: var(--sze-cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sze-cyan) 18%, transparent); }
+.login-submit { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; padding: 15px 17px; border: 0; border-radius: 5px; color: white; background: var(--sze-navy); font: 600 14px "Montserrat", sans-serif; cursor: pointer; transition: background .2s, transform .2s; }
+.login-submit:hover { background: var(--sze-cyan); transform: translateY(-1px); }
+.login-submit svg { width: 18px; height: 18px; }
+.login-note { margin: 20px 0 0; color: var(--sze-navy-soft); font-size: 11px; line-height: 1.5; }
+
+@media (max-width: 800px) {
+  .shell { width: min(100% - 32px, 650px); }
+  .nav { height: 82px; }
+  .university-logo { width: 175px; }
+  .nav-actions { gap: 14px; }
+  .hero { grid-template-columns: 1fr; gap: 30px; padding-top: 60px; }
+  .visual { height: 370px; }
+  .surveys-heading, .study-grid, .participate { grid-template-columns: 1fr; gap: 28px; }
+  .survey-grid { grid-template-columns: repeat(2, 1fr); }
+  .study-strip { padding: 70px 0; }
+  .participate { padding-top: 70px; padding-bottom: 70px; }
+}
+
+@media (max-width: 500px) {
+  .nav-link { display: none; }
+  .university-logo { width: 148px; }
+  .login-button { padding: 10px 12px; }
+  .login-button svg { display: none; }
+  .login-panel { padding: 38px 24px 28px; }
+  .login-panel h2 { font-size: 32px; }
+  h1 { font-size: 44px; }
+  .hero { padding-top: 45px; }
+  .visual { height: 330px; }
+  .balance-card { padding: 22px; }
+  .balance-row { grid-template-columns: 1fr 36px 1fr; }
+  .surveys { padding-top: 70px; padding-bottom: 76px; }
+  .survey-grid { grid-template-columns: 1fr; }
+  .survey-card, .survey-card-inner { min-height: 220px; }
+  footer { flex-direction: column; gap: 9px; }
+}
