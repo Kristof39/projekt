@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const ChevronRight = () => (
   <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
@@ -70,8 +72,57 @@ const surveys = [
   },
 ];
 
+interface AnonUser {
+  id: number;
+  anon_user_token: string;
+}
+
 export default function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [anonUser, setAnonUser] = useState<AnonUser | null>(null);
+
+  async function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError(null);
+    setAuthMessage(null);
+
+    if (!email.trim() || !password.trim()) {
+      setAuthError("Kérjük, adja meg az e-mail-címet és a jelszót is.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`${API_URL}/api/auth/anon`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setAuthError(data.error || "Sikertelen belépés.");
+        return;
+      }
+
+      setAnonUser(data.user);
+      setAuthMessage(data.message || "Sikeres anonim belépés.");
+      setPassword("");
+    } catch {
+      setAuthError("Nem sikerült elérni a szervert. Ha éppen ébred, próbálja újra fél perc múlva.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
     <main>
@@ -85,7 +136,7 @@ export default function App() {
           <a className="nav-link" href="#about">A kutatásról</a>
           <button className="login-button" type="button" onClick={() => setIsLoginOpen(true)}>
             <User />
-            Bejelentkezés
+            {anonUser ? `Anonim #${anonUser.id}` : "Bejelentkezés"}
           </button>
         </div>
       </nav>
@@ -230,21 +281,41 @@ export default function App() {
             </button>
             <span className="login-kicker">Oktatói felület</span>
             <h2 id="login-title">Bejelentkezés</h2>
-            <p className="login-intro">Lépjen be egyetemi azonosítójával a kérdőívek és korábbi válaszai eléréséhez.</p>
-            <form className="login-form" onSubmit={(event) => event.preventDefault()}>
+            <p className="login-intro">Lépjen be e-mail-címével és jelszavával. A rendszer ezekből csak egy anonim hash-azonosítót képez és tárol.</p>
+            <form className="login-form" onSubmit={handleLoginSubmit} noValidate>
               <label>
                 Egyetemi e-mail-cím
-                <input type="email" placeholder="nev@sze.hu" autoComplete="email" />
+                <input
+                  type="text"
+                  placeholder="nev@sze.hu"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
               </label>
               <label>
                 Jelszó
-                <input type="password" placeholder="••••••••" autoComplete="current-password" />
+                <input
+                  type="password"
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
               </label>
-              <button className="login-submit" type="submit">
-                Bejelentkezés <ChevronRight />
+              <button className="login-submit" type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Belépés..." : "Bejelentkezés"} <ChevronRight />
               </button>
             </form>
-            <p className="login-note">A bejelentkezés jelenleg bemutató felület, adatokat nem továbbít.</p>
+            {authError && <p className="login-note" role="alert">{authError}</p>}
+            {authMessage && (
+              <p className="login-note">
+                {authMessage} {anonUser ? `(Anonim ID: #${anonUser.id})` : ""}
+              </p>
+            )}
+            {!authError && !authMessage && (
+              <p className="login-note">Sem az e-mail-cím, sem a jelszó nem kerül mentésre az adatbázisba.</p>
+            )}
           </section>
         </div>
       )}
