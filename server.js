@@ -14,8 +14,6 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false,
 });
 
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@admin.hu").trim().toLowerCase();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "admin";
 const ADMIN_SECRET = process.env.ADMIN_SECRET || process.env.AUTH_PEPPER || "sze-admin-titok-2026";
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || "sze-forms-webhook-2026";
 
@@ -33,9 +31,33 @@ function buildAnonToken(email, password) {
   return crypto.scryptSync(`${cleanEmail}:${cleanPassword}`, salt, 64).toString("hex");
 }
 
-function createAdminToken(email) {
+function verifyStaffPassword(plainPassword, storedHash) {
+  if (!storedHash) return false;
+  const cleanStored = String(storedHash).trim();
+  const sha256Hex = crypto.createHash("sha256").update(String(plainPassword)).digest("hex");
+
+  const a = Buffer.from(cleanStored.toLowerCase());
+  const b = Buffer.from(sha256Hex.toLowerCase());
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+    return true;
+  }
+
+  // Tartalék: ha plain szövegként lett tárolva teszteléshez
+  const pA = Buffer.from(cleanStored);
+  const pB = Buffer.from(String(plainPassword));
+  return pA.length === pB.length && crypto.timingSafeEqual(pA, pB);
+}
+
+function createAdminToken(staffRow) {
   const exp = Date.now() + 1000 * 60 * 60 * 12;
-  const payload = Buffer.from(JSON.stringify({ email, exp })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      id: staffRow.id,
+      email: staffRow.email,
+      role: staffRow.role || "admin",
+      exp,
+    })
+  ).toString("base64url");
   const sig = crypto.createHmac("sha256", ADMIN_SECRET).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
@@ -91,7 +113,7 @@ app.get("/api/test-db", async (_req, res) => {
   }
 });
 
-// Egységes belépés: felismeri az Admint és az Anonim felhasználót is
+// Egységes belépés: authorized_staff -> admin, egyébként anonim felhasználó (email_hash + anon_user_token)
 app.post("/api/auth/anon", async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -102,21 +124,27 @@ app.post("/api/auth/anon", async (req, res) => {
       return res.status(400).json({ error: "E-mail-cím és jelszó megadása is szükséges." });
     }
 
-    // 1. Ellenőrizzük, hogy Admin lép-e be
-    if (cleanEmail === ADMIN_EMAIL) {
-      if (cleanPassword !== ADMIN_PASSWORD) {
+    // 1. Megnézzük, szerepel-e az e-mail az authorized_staff táblában
+    const staffResult = await pool.query(
+      "SELECT id, email, password_hash, role FROM authorized_staff WHERE LOWER(TRIM(email)) = $1 LIMIT 1",
+      [cleanEmail]
+    );
+
+    if (staffResult.rows.length > 0) {
+      const staff = staffResult.rows[0];
+      if (!verifyStaffPassword(cleanPassword, staff.password_hash)) {
         return res.status(401).json({ error: "Hibás admin jelszó." });
       }
-      const token = createAdminToken(cleanEmail);
+      const token = createAdminToken(staff);
       return res.status(200).json({
         role: "admin",
         token,
-        adminEmail: cleanEmail,
-        message: "Sikeres admin belépés.",
+        adminEmail: staff.email,
+        message: "Sikeres admin belépés (authorized_staff).",
       });
     }
 
-    // 2. Ha nem admin, akkor normál anonim felhasználó
+    // 2. Ha nem authorized_staff tag, normál anonim felhasználóként kezeljük
     const emailHash = buildEmailHash(cleanEmail);
     const anonToken = buildAnonToken(cleanEmail, cleanPassword);
 
@@ -190,23 +218,32 @@ app.post("/api/responses/bulk", async (req, res) => {
     const userLookup = await pool.query("SELECT id FROM users WHERE anon_user_token = $1", [token]);
     const userId = userLookup.rows[0]?.id || null;
 
+    let insertedCount = 0;
     for (const item of answers) {
       if (!item?.question) continue;
+      const formattedAnswer = Array.isArray(item.answer)
+        ? item.answer.join(", ")
+        : String(item.answer ?? "").trim();
+
       await pool.query(
         `INSERT INTO survey_responses (user_id, anon_user_token, survey_number, question_text, answer_text, submitted_at)
          VALUES ($1, $2, $3, $4, $5, NOW())`,
-        [userId, token, sNum, String(item.question).trim(), String(item.answer || "").trim()]
+        [userId, token, sNum, String(item.question).trim(), formattedAnswer]
       );
+      insertedCount++;
     }
 
-    return res.status(201).json({ success: true, message: "Válaszok kérdésenként elmentve." });
+    return res.status(201).json({
+      success: true,
+      insertedCount,
+      message: "Válaszok kérdésenként elmentve.",
+    });
   } catch (err) {
     console.error("Bulk mentési hiba:", err);
     return res.status(500).json({ error: "Szerverhiba a válaszok mentésekor." });
   }
 });
 
-// Saját kérdésenkénti válaszok lekérése
 app.get("/api/responses", async (req, res) => {
   try {
     const token = String(req.query.anon_user_token || "").trim();
@@ -226,7 +263,6 @@ app.get("/api/responses", async (req, res) => {
   }
 });
 
-// Admin: Google Forms linkek mentése
 app.put("/api/admin/surveys", requireAdmin, async (req, res) => {
   try {
     const { surveys } = req.body || {};
@@ -260,7 +296,6 @@ app.put("/api/admin/surveys", requireAdmin, async (req, res) => {
   }
 });
 
-// Admin: összes kérdésenkénti válasz lekérése
 app.get("/api/admin/responses", requireAdmin, async (_req, res) => {
   try {
     const rows = await pool.query(
