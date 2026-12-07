@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const ChevronRight = () => (
   <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
@@ -91,8 +92,15 @@ export default function App() {
     setAuthError(null);
     setAuthMessage(null);
 
-    if (!email.trim() || !password.trim()) {
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedEmail || !password.trim()) {
       setAuthError("Kérjük, adja meg az e-mail-címet és a jelszót is.");
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setAuthError("Kérjük, érvényes e-mail-címet adjon meg (például proba@proba.hu).");
       return;
     }
 
@@ -102,7 +110,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim(),
+          email: trimmedEmail,
           password,
         }),
       });
@@ -282,13 +290,14 @@ export default function App() {
             <span className="login-kicker">Oktatói felület</span>
             <h2 id="login-title">Bejelentkezés</h2>
             <p className="login-intro">Lépjen be e-mail-címével és jelszavával. A rendszer ezekből csak egy anonim hash-azonosítót képez és tárol.</p>
-            <form className="login-form" onSubmit={handleLoginSubmit} noValidate>
+            <form className="login-form" onSubmit={handleLoginSubmit}>
               <label>
                 Egyetemi e-mail-cím
                 <input
-                  type="text"
+                  type="email"
                   placeholder="nev@sze.hu"
                   autoComplete="email"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -299,6 +308,7 @@ export default function App() {
                   type="password"
                   placeholder="••••••••"
                   autoComplete="current-password"
+                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
