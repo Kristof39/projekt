@@ -126,7 +126,7 @@ app.post("/api/auth/anon", async (req, res) => {
 
     // 1. Megnézzük, szerepel-e az e-mail az authorized_staff táblában
     const staffResult = await pool.query(
-      "SELECT id, email, password_hash, role FROM authorized_staff WHERE LOWER(TRIM(email)) = $1 LIMIT 1",
+      "SELECT id, eduid_identifier, password_hash, role FROM authorized_staff WHERE LOWER(TRIM(email)) = $1 LIMIT 1",
       [cleanEmail]
     );
 
