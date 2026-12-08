@@ -285,15 +285,15 @@ function AdminDashboard({
     const trimmedUrl = newFormsUrl.trim();
 
     if (!trimmedNumber) {
-      setUploadFormError("Add meg a kérdőív sorszámát (pl. 07).");
+      setUploadFormError("Add meg, hányas számú a kérdőív (pl. 07).");
       return;
     }
     if (!trimmedTitle) {
-      setUploadFormError("Add meg a kérdőív címét.");
+      setUploadFormError("Add meg, mi a kérdőív címe.");
       return;
     }
     if (!trimmedUrl && !uploadedFile) {
-      setUploadFormError("Adj meg egy Google Forms linket vagy tölts fel egy fájlt.");
+      setUploadFormError("Add meg a Google Forms linket (vagy tölts fel egy fájlt).");
       return;
     }
 
@@ -742,13 +742,13 @@ function AdminDashboard({
             <span className="admin-kicker">Új kérdőív rögzítése</span>
             <h2 id="upload-title">Kérdőív feltöltése</h2>
             <p>
-              Add meg a kérdőív sorszámát, címét és a Google Forms linkjét (vagy tölts fel fájlt), és a rendszer rögzíti az adatbázisba.
+              Add meg, hányas számú a kérdőív, mi a címe és mi a Google Forms linkje, majd mentsd el az adatbázisba.
             </p>
 
             <form className="login-form" onSubmit={handleNewSurveySubmit}>
               <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "12px" }}>
                 <label>
-                  Sorszám *
+                  Hányas számú? *
                   <input
                     type="text"
                     placeholder="pl. 07"
@@ -759,7 +759,7 @@ function AdminDashboard({
                 </label>
 
                 <label>
-                  Kérdőív címe *
+                  Mi a kérdőív címe? *
                   <input
                     type="text"
                     placeholder="pl. Oktatói utánpótlás"
@@ -771,7 +771,7 @@ function AdminDashboard({
               </div>
 
               <label>
-                Google Forms link (előre kitöltött ANON_TOKEN_HELYE mezővel)
+                Google Forms link *
                 <input
                   type="url"
                   placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry.XXXX=ANON_TOKEN_HELYE"
