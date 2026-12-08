@@ -325,13 +325,13 @@ function AdminDashboard({
             <span className="admin-kicker">Adminisztráció</span>
             <h1>{pageTitle}</h1>
           </div>
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <div className="actions">
             <button
               className="period-button"
               type="button"
               onClick={() => onRefreshResponses()}
             >
-              Adatok frissítése
+              Frissítés
             </button>
             <button
               className="admin-upload-button"
@@ -385,62 +385,63 @@ function AdminDashboard({
                   </button>
                 </div>
 
-                <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
-                    <span>Ember (anonim azonosító)</span>
-                    <select
-                      value={selectedUserKey}
-                      onChange={(e) => setSelectedUserKey(e.target.value)}
-                      style={{ padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                    >
-                      <option value="all">Összes felhasználó</option>
-                      {userOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                <div className="login-form" style={{ marginTop: "16px", marginBottom: "16px" }}>
+                  <div className="actions">
+                    <label>
+                      Ember (anonim azonosító)
+                      <select
+                        value={selectedUserKey}
+                        onChange={(e) => setSelectedUserKey(e.target.value)}
+                      >
+                        <option value="all">Összes felhasználó</option>
+                        {userOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                  <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
-                    <span>Kérdőív</span>
-                    <select
-                      value={selectedSurveyNum}
-                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
-                      style={{ padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                    >
-                      <option value="all">Összes kérdőív</option>
-                      {surveyOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <label>
+                      Kérdőív
+                      <select
+                        value={selectedSurveyNum}
+                        onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                      >
+                        <option value="all">Összes kérdőív</option>
+                        {surveyOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                  {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
-                    <button
-                      type="button"
-                      className="period-button"
-                      style={{ alignSelf: "flex-end" }}
-                      onClick={() => {
-                        setSelectedUserKey("all");
-                        setSelectedSurveyNum("all");
-                      }}
-                    >
-                      Szűrők törlése
-                    </button>
-                  )}
+                    {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
+                      <button
+                        type="button"
+                        className="period-button"
+                        onClick={() => {
+                          setSelectedUserKey("all");
+                          setSelectedSurveyNum("all");
+                        }}
+                      >
+                        Szűrők törlése
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {filteredResponses.length === 0 ? (
                   <p className="login-note">Nincs a kiválasztott szűrésnek megfelelő válasz.</p>
                 ) : (
-                  <ul style={{ paddingLeft: "1.1rem", fontSize: "0.88rem", maxHeight: "260px", overflowY: "auto" }}>
+                  <ul>
                     {filteredResponses.map((r) => (
-                      <li key={r.id} style={{ marginBottom: "0.55rem" }}>
-                        <strong>{formatUserLabel(r)}</strong> — <span>[#{r.survey_number}]</span>{" "}
-                        <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
+                      <li key={r.id}>
+                        <span>
+                          <strong>{formatUserLabel(r)}</strong> — [#{r.survey_number}]{" "}
+                          <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -464,7 +465,7 @@ function AdminDashboard({
                   </div>
                   <div className="donut-copy">
                     <strong>Élő adatkapcsolat</strong>
-                    <p>A Google Forms beküldések automatikusan jelennek meg a válaszok nézetben.</p>
+                    <p>A Google Forms beküldések automatikusan megjelennek a válaszok nézetben.</p>
                   </div>
                 </div>
               </article>
@@ -533,10 +534,8 @@ function AdminDashboard({
             </div>
 
             {activePage === "surveys" && (
-              <form className="login-form" onSubmit={handleSaveSubmit} style={{ marginTop: "1.5rem" }}>
-                <strong style={{ fontSize: "0.95rem" }}>
-                  Előre kitöltött Google Forms linkek beállítása (ANON_TOKEN_HELYE helyőrzővel)
-                </strong>
+              <form className="login-form" onSubmit={handleSaveSubmit}>
+                <span className="card-label">GOOGLE FORMS LINKEK (ANON_TOKEN_HELYE)</span>
                 {draftSurveys.map((s, idx) => (
                   <label key={s.number}>
                     {s.number} – {s.title}
@@ -563,81 +562,85 @@ function AdminDashboard({
         )}
 
         {activePage === "analysis" && (
-          <section className="admin-card">
-            <div className="card-heading">
-              <div>
-                <span className="card-label">RÉSZLETES NÉZET</span>
-                <h2>Válaszok szűrése emberenként és kérdőívenként</h2>
+          <section className="analysis-grid">
+            <article className="admin-card full-analysis">
+              <div className="card-heading">
+                <div>
+                  <span className="card-label">RÉSZLETES NÉZET</span>
+                  <h2>Válaszok szűrése emberenként és kérdőívenként</h2>
+                </div>
               </div>
-            </div>
 
-            <div style={{ display: "flex", gap: "0.85rem", flexWrap: "wrap", marginBottom: "1.2rem" }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
-                <span>Ember</span>
-                <select
-                  value={selectedUserKey}
-                  onChange={(e) => setSelectedUserKey(e.target.value)}
-                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                >
-                  <option value="all">Összes felhasználó</option>
-                  {userOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
-                <span>Kérdőív</span>
-                <select
-                  value={selectedSurveyNum}
-                  onChange={(e) => setSelectedSurveyNum(e.target.value)}
-                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                >
-                  <option value="all">Összes kérdőív</option>
-                  {surveyOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                type="button"
-                className="period-button"
-                style={{ alignSelf: "flex-end" }}
-                onClick={() => {
-                  setSelectedUserKey("all");
-                  setSelectedSurveyNum("all");
-                }}
-              >
-                Szűrők törlése
-              </button>
-            </div>
-
-            {groupedBySurvey.length === 0 ? (
-              <p className="login-note">Nincs megjeleníthető válasz a jelenlegi szűrés mellett.</p>
-            ) : (
-              <div style={{ display: "grid", gap: "1rem" }}>
-                {groupedBySurvey.map((group) => (
-                  <article key={group.surveyNumber} className="admin-card">
-                    <h3 style={{ marginBottom: "0.6rem" }}>
-                      {group.surveyNumber} – {group.surveyTitle} ({group.items.length} válaszsor)
-                    </h3>
-                    <ul style={{ paddingLeft: "1.1rem", fontSize: "0.88rem" }}>
-                      {group.items.map((r) => (
-                        <li key={r.id} style={{ marginBottom: "0.5rem" }}>
-                          <strong>{formatUserLabel(r)}</strong> — <em>{r.question_text}</em>:{" "}
-                          <strong>{r.answer_text}</strong>
-                        </li>
+              <div className="login-form" style={{ marginTop: "16px", marginBottom: "20px" }}>
+                <div className="actions">
+                  <label>
+                    Ember
+                    <select
+                      value={selectedUserKey}
+                      onChange={(e) => setSelectedUserKey(e.target.value)}
+                    >
+                      <option value="all">Összes felhasználó</option>
+                      {userOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
                       ))}
-                    </ul>
-                  </article>
-                ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Kérdőív
+                    <select
+                      value={selectedSurveyNum}
+                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                    >
+                      <option value="all">Összes kérdőív</option>
+                      {surveyOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <button
+                    type="button"
+                    className="period-button"
+                    onClick={() => {
+                      setSelectedUserKey("all");
+                      setSelectedSurveyNum("all");
+                    }}
+                  >
+                    Szűrők törlése
+                  </button>
+                </div>
               </div>
-            )}
+
+              {groupedBySurvey.length === 0 ? (
+                <p className="login-note">Nincs megjeleníthető válasz a jelenlegi szűrés mellett.</p>
+              ) : (
+                <div className="analysis-grid">
+                  {groupedBySurvey.map((group) => (
+                    <article key={group.surveyNumber} className="admin-card">
+                      <span className="card-label">KÉRDŐÍV #{group.surveyNumber}</span>
+                      <h2>
+                        {group.surveyTitle} ({group.items.length})
+                      </h2>
+                      <ul>
+                        {group.items.map((r) => (
+                          <li key={r.id}>
+                            <span>
+                              <strong>{formatUserLabel(r)}</strong> — <em>{r.question_text}</em>:{" "}
+                              <strong>{r.answer_text}</strong>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </article>
           </section>
         )}
       </section>
@@ -677,9 +680,7 @@ function AdminDashboard({
               </span>
               <strong>{uploadedFile || "Húzza ide a fájlt, vagy kattintson a tallózáshoz"}</strong>
               <small>
-                {uploadedFile
-                  ? "A fájl kiválasztva."
-                  : "XLSX, CSV vagy JSON • legfeljebb 10 MB"}
+                {uploadedFile ? "A fájl kiválasztva." : "XLSX, CSV vagy JSON • legfeljebb 10 MB"}
               </small>
             </button>
             <input
@@ -715,7 +716,6 @@ function AdminDashboard({
 export default function App() {
   const [surveys, setSurveys] = useState<SurveyItem[]>(initialSurveys);
 
-  // Egységes bejelentkezés állapotai
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -723,7 +723,6 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Anonim felhasználó
   const [anonUser, setAnonUser] = useState<AnonUser | null>(() => {
     try {
       const saved = localStorage.getItem("anonUser");
@@ -735,7 +734,6 @@ export default function App() {
   const [isResultOpen, setIsResultOpen] = useState(false);
   const [myResponses, setMyResponses] = useState<QuestionAnswer[]>([]);
 
-  // Admin állapotok
   const [adminToken, setAdminToken] = useState<string | null>(() => sessionStorage.getItem("adminToken"));
   const [adminEmail, setAdminEmail] = useState<string | null>(() => sessionStorage.getItem("adminEmail"));
   const [adminName, setAdminName] = useState<string | null>(() => sessionStorage.getItem("adminName"));
@@ -958,7 +956,6 @@ export default function App() {
               className="nav-link"
               type="button"
               onClick={() => setIsResultOpen(true)}
-              style={{ background: "none", border: "none", cursor: "pointer" }}
             >
               Válaszaim ({myResponses.length})
             </button>
@@ -1130,20 +1127,14 @@ export default function App() {
             <h2 id="login-title">Bejelentkezés</h2>
 
             {isLoggedIn ? (
-              <div style={{ marginTop: "0.75rem" }}>
+              <div>
                 <p className="login-intro">
                   Jelenleg be vagy jelentkezve (Anonim ID: #{anonUser?.id}). Másik fiókkal vagy adminként való belépéshez előbb jelentkezz ki.
                 </p>
                 <button
                   type="button"
+                  className="period-button"
                   onClick={handleLogout}
-                  style={{
-                    background: "transparent",
-                    border: "1px solid currentColor",
-                    borderRadius: "6px",
-                    padding: "0.5rem 0.9rem",
-                    cursor: "pointer",
-                  }}
                 >
                   Kijelentkezés
                 </button>
@@ -1199,7 +1190,6 @@ export default function App() {
             className="login-panel"
             role="dialog"
             aria-modal="true"
-            style={{ maxWidth: "560px", maxHeight: "85vh", overflowY: "auto" }}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <button
@@ -1217,13 +1207,15 @@ export default function App() {
             {myResponses.length === 0 ? (
               <p className="login-note">Még nem érkezett vissza válasz a Google Formsból.</p>
             ) : (
-              <ul style={{ paddingLeft: "1.1rem", fontSize: "0.88rem" }}>
+              <ul>
                 {myResponses.map((r) => (
-                  <li key={r.id} style={{ marginBottom: "0.55rem" }}>
-                    <strong>
-                      [Kérdőív #{r.survey_number}] {r.question_text}
-                    </strong>
-                    <div style={{ opacity: 0.85 }}>{r.answer_text}</div>
+                  <li key={r.id}>
+                    <span>
+                      <strong>
+                        [Kérdőív #{r.survey_number}] {r.question_text}
+                      </strong>
+                      <div>{r.answer_text}</div>
+                    </span>
                   </li>
                 ))}
               </ul>
