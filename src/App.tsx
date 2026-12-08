@@ -131,7 +131,7 @@ interface AdminDashboardProps {
   isAdminSaving: boolean;
   adminError: string | null;
   adminMessage: string | null;
-  onSaveSurveys: (draft: SurveyItem[]) => Promise<void>;
+  onSaveSurveys: (draft: SurveyItem[]) => Promise<boolean>;
   onRefreshResponses: () => Promise<void>;
   onLogout: () => void;
 }
@@ -155,6 +155,12 @@ function AdminDashboard({
 
   const [uploadedFile, setUploadedFile] = useState("");
   const [showUpload, setShowUpload] = useState(false);
+  const [newNumber, setNewNumber] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [newFormsUrl, setNewFormsUrl] = useState("");
+  const [newEstimatedTime, setNewEstimatedTime] = useState("5 perc");
+  const [newDescription, setNewDescription] = useState("");
+  const [uploadFormError, setUploadFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -255,6 +261,78 @@ function AdminDashboard({
     setUploadedFile(file.name);
   };
 
+  const openUploadModal = () => {
+    const maxNum = surveys.reduce((max, s) => {
+      const parsed = parseInt(String(s.number).replace(/\D/g, ""), 10);
+      return Number.isFinite(parsed) && parsed > max ? parsed : max;
+    }, 0);
+    setNewNumber(String(maxNum + 1).padStart(2, "0"));
+    setNewTitle("");
+    setNewFormsUrl("");
+    setNewEstimatedTime("5 perc");
+    setNewDescription("");
+    setUploadedFile("");
+    setUploadFormError(null);
+    setShowUpload(true);
+  };
+
+  const handleNewSurveySubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setUploadFormError(null);
+
+    const trimmedNumber = newNumber.trim();
+    const trimmedTitle = newTitle.trim();
+    const trimmedUrl = newFormsUrl.trim();
+
+    if (!trimmedNumber) {
+      setUploadFormError("Add meg a kérdőív sorszámát (pl. 07).");
+      return;
+    }
+    if (!trimmedTitle) {
+      setUploadFormError("Add meg a kérdőív címét.");
+      return;
+    }
+    if (!trimmedUrl && !uploadedFile) {
+      setUploadFormError("Adj meg egy Google Forms linket vagy tölts fel egy fájlt.");
+      return;
+    }
+
+    const formattedNumber = /^\d+$/.test(trimmedNumber)
+      ? trimmedNumber.padStart(2, "0")
+      : trimmedNumber;
+
+    const newEntry: SurveyItem = {
+      number: formattedNumber,
+      title: trimmedTitle,
+      description:
+        newDescription.trim() || `${trimmedTitle} – kutatási kérdőív kitöltése.`,
+      estimated_time: newEstimatedTime.trim() || "5 perc",
+      forms_url: trimmedUrl,
+    };
+
+    const existingIdx = draftSurveys.findIndex(
+      (s) => String(s.number).trim() === formattedNumber
+    );
+
+    let updatedList: SurveyItem[];
+    if (existingIdx >= 0) {
+      updatedList = draftSurveys.map((item, idx) =>
+        idx === existingIdx ? { ...item, ...newEntry } : item
+      );
+    } else {
+      updatedList = [...draftSurveys, newEntry].sort((a, b) =>
+        String(a.number).localeCompare(String(b.number), "hu", { numeric: true })
+      );
+    }
+
+    setDraftSurveys(updatedList);
+    const saved = await onSaveSurveys(updatedList);
+    if (saved) {
+      setShowUpload(false);
+      setActivePage("surveys");
+    }
+  };
+
   const handleDraftUrlChange = (index: number, value: string) => {
     setDraftSurveys((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, forms_url: value } : item))
@@ -279,7 +357,6 @@ function AdminDashboard({
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <img src="/szechenyi-istvan-egyetem-logo.png" alt="Széchenyi István Egyetem" />
-          <span>Kutatói Körkép</span>
         </div>
         <nav className="admin-nav" aria-label="Admin navigáció">
           <button
@@ -336,7 +413,7 @@ function AdminDashboard({
             <button
               className="admin-upload-button"
               type="button"
-              onClick={() => setShowUpload(true)}
+              onClick={openUploadModal}
             >
               <Upload />
               Kérdőív feltöltése
@@ -365,7 +442,7 @@ function AdminDashboard({
               <article>
                 <span>Kérdőív témakörök</span>
                 <strong>{surveys.length}</strong>
-                <small>01 – 06 sorszámozással</small>
+                <small>Adatbázisban rögzítve</small>
               </article>
             </section>
 
@@ -385,63 +462,59 @@ function AdminDashboard({
                   </button>
                 </div>
 
-                <div className="login-form" style={{ marginTop: "16px", marginBottom: "16px" }}>
-                  <div className="actions">
-                    <label>
-                      Ember (anonim azonosító)
-                      <select
-                        value={selectedUserKey}
-                        onChange={(e) => setSelectedUserKey(e.target.value)}
-                      >
-                        <option value="all">Összes felhasználó</option>
-                        {userOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                <div className="filter-bar">
+                  <label>
+                    Ember (anonim azonosító)
+                    <select
+                      value={selectedUserKey}
+                      onChange={(e) => setSelectedUserKey(e.target.value)}
+                    >
+                      <option value="all">Összes felhasználó</option>
+                      {userOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                    <label>
-                      Kérdőív
-                      <select
-                        value={selectedSurveyNum}
-                        onChange={(e) => setSelectedSurveyNum(e.target.value)}
-                      >
-                        <option value="all">Összes kérdőív</option>
-                        {surveyOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  <label>
+                    Kérdőív
+                    <select
+                      value={selectedSurveyNum}
+                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                    >
+                      <option value="all">Összes kérdőív</option>
+                      {surveyOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                    {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
-                      <button
-                        type="button"
-                        className="period-button"
-                        onClick={() => {
-                          setSelectedUserKey("all");
-                          setSelectedSurveyNum("all");
-                        }}
-                      >
-                        Szűrők törlése
-                      </button>
-                    )}
-                  </div>
+                  {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
+                    <button
+                      type="button"
+                      className="period-button"
+                      onClick={() => {
+                        setSelectedUserKey("all");
+                        setSelectedSurveyNum("all");
+                      }}
+                    >
+                      Szűrők törlése
+                    </button>
+                  )}
                 </div>
 
                 {filteredResponses.length === 0 ? (
                   <p className="login-note">Nincs a kiválasztott szűrésnek megfelelő válasz.</p>
                 ) : (
-                  <ul>
+                  <ul className="response-list">
                     {filteredResponses.map((r) => (
                       <li key={r.id}>
-                        <span>
-                          <strong>{formatUserLabel(r)}</strong> — [#{r.survey_number}]{" "}
-                          <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
-                        </span>
+                        <strong>{formatUserLabel(r)}</strong> — [#{r.survey_number}]{" "}
+                        <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
                       </li>
                     ))}
                   </ul>
@@ -480,13 +553,21 @@ function AdminDashboard({
                 <span className="card-label">KÉRDŐÍVEK</span>
                 <h2>{activePage === "surveys" ? "Kérdőívek és Google Forms linkek" : "Kérdőívek állapota"}</h2>
               </div>
-              {activePage === "overview" && (
+              {activePage === "overview" ? (
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => setActivePage("surveys")}
                 >
                   Linkek szerkesztése <ChevronRight />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={openUploadModal}
+                >
+                  + Új kérdőív hozzáadása
                 </button>
               )}
             </div>
@@ -534,7 +615,7 @@ function AdminDashboard({
             </div>
 
             {activePage === "surveys" && (
-              <form className="login-form" onSubmit={handleSaveSubmit}>
+              <form className="login-form" style={{ marginTop: "24px" }} onSubmit={handleSaveSubmit}>
                 <span className="card-label">GOOGLE FORMS LINKEK (ANON_TOKEN_HELYE)</span>
                 {draftSurveys.map((s, idx) => (
                   <label key={s.number}>
@@ -571,49 +652,47 @@ function AdminDashboard({
                 </div>
               </div>
 
-              <div className="login-form" style={{ marginTop: "16px", marginBottom: "20px" }}>
-                <div className="actions">
-                  <label>
-                    Ember
-                    <select
-                      value={selectedUserKey}
-                      onChange={(e) => setSelectedUserKey(e.target.value)}
-                    >
-                      <option value="all">Összes felhasználó</option>
-                      {userOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label>
-                    Kérdőív
-                    <select
-                      value={selectedSurveyNum}
-                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
-                    >
-                      <option value="all">Összes kérdőív</option>
-                      {surveyOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <button
-                    type="button"
-                    className="period-button"
-                    onClick={() => {
-                      setSelectedUserKey("all");
-                      setSelectedSurveyNum("all");
-                    }}
+              <div className="filter-bar">
+                <label>
+                  Ember
+                  <select
+                    value={selectedUserKey}
+                    onChange={(e) => setSelectedUserKey(e.target.value)}
                   >
-                    Szűrők törlése
-                  </button>
-                </div>
+                    <option value="all">Összes felhasználó</option>
+                    {userOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Kérdőív
+                  <select
+                    value={selectedSurveyNum}
+                    onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                  >
+                    <option value="all">Összes kérdőív</option>
+                    {surveyOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  className="period-button"
+                  onClick={() => {
+                    setSelectedUserKey("all");
+                    setSelectedSurveyNum("all");
+                  }}
+                >
+                  Szűrők törlése
+                </button>
               </div>
 
               {groupedBySurvey.length === 0 ? (
@@ -626,13 +705,11 @@ function AdminDashboard({
                       <h2>
                         {group.surveyTitle} ({group.items.length})
                       </h2>
-                      <ul>
+                      <ul className="response-list">
                         {group.items.map((r) => (
                           <li key={r.id}>
-                            <span>
-                              <strong>{formatUserLabel(r)}</strong> — <em>{r.question_text}</em>:{" "}
-                              <strong>{r.answer_text}</strong>
-                            </span>
+                            <strong>{formatUserLabel(r)}</strong> — <em>{r.question_text}</em>:{" "}
+                            <strong>{r.answer_text}</strong>
                           </li>
                         ))}
                       </ul>
@@ -662,50 +739,125 @@ function AdminDashboard({
             >
               <Close />
             </button>
-            <span className="admin-kicker">Új kérdőív</span>
+            <span className="admin-kicker">Új kérdőív rögzítése</span>
             <h2 id="upload-title">Kérdőív feltöltése</h2>
-            <p>Excel-, CSV- vagy JSON-formátumú kérdőívstruktúra tölthető fel.</p>
-            <button
-              className={`drop-zone ${uploadedFile ? "has-file" : ""}`}
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                handleFile(event.dataTransfer.files[0]);
-              }}
-            >
-              <span>
-                <Upload />
-              </span>
-              <strong>{uploadedFile || "Húzza ide a fájlt, vagy kattintson a tallózáshoz"}</strong>
-              <small>
-                {uploadedFile ? "A fájl kiválasztva." : "XLSX, CSV vagy JSON • legfeljebb 10 MB"}
-              </small>
-            </button>
-            <input
-              ref={fileInputRef}
-              hidden
-              type="file"
-              accept=".xlsx,.csv,.json"
-              onChange={(event) => handleFile(event.target.files?.[0])}
-            />
-            <div className="upload-actions">
-              <button type="button" className="cancel-button" onClick={() => setShowUpload(false)}>
-                Mégse
-              </button>
+            <p>
+              Add meg a kérdőív sorszámát, címét és a Google Forms linkjét (vagy tölts fel fájlt), és a rendszer rögzíti az adatbázisba.
+            </p>
+
+            <form className="login-form" onSubmit={handleNewSurveySubmit}>
+              <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "12px" }}>
+                <label>
+                  Sorszám *
+                  <input
+                    type="text"
+                    placeholder="pl. 07"
+                    required
+                    value={newNumber}
+                    onChange={(e) => setNewNumber(e.target.value)}
+                  />
+                </label>
+
+                <label>
+                  Kérdőív címe *
+                  <input
+                    type="text"
+                    placeholder="pl. Oktatói utánpótlás"
+                    required
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <label>
+                Google Forms link (előre kitöltött ANON_TOKEN_HELYE mezővel)
+                <input
+                  type="url"
+                  placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry.XXXX=ANON_TOKEN_HELYE"
+                  value={newFormsUrl}
+                  onChange={(e) => setNewFormsUrl(e.target.value)}
+                />
+              </label>
+
+              <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: "12px" }}>
+                <label>
+                  Becsült idő
+                  <input
+                    type="text"
+                    placeholder="pl. 5 perc"
+                    value={newEstimatedTime}
+                    onChange={(e) => setNewEstimatedTime(e.target.value)}
+                  />
+                </label>
+
+                <label>
+                  Rövid leírás (opcionális)
+                  <input
+                    type="text"
+                    placeholder="Kártya hátoldalán megjelenő szöveg"
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                  />
+                </label>
+              </div>
+
               <button
+                className={`drop-zone ${uploadedFile ? "has-file" : ""}`}
                 type="button"
-                className="confirm-button"
-                disabled={!uploadedFile}
-                onClick={() => {
-                  setShowUpload(false);
-                  setActivePage("surveys");
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  handleFile(event.dataTransfer.files[0]);
                 }}
               >
-                Tovább a linkekhez
+                <span>
+                  <Upload />
+                </span>
+                <strong>
+                  {uploadedFile || "Opcionális: húzz ide egy XLSX / CSV / JSON fájlt"}
+                </strong>
+                <small>
+                  {uploadedFile ? "A fájl kiválasztva." : "XLSX, CSV vagy JSON • legfeljebb 10 MB"}
+                </small>
               </button>
-            </div>
+              <input
+                ref={fileInputRef}
+                hidden
+                type="file"
+                accept=".xlsx,.csv,.json"
+                onChange={(event) => handleFile(event.target.files?.[0])}
+              />
+
+              {uploadFormError && (
+                <p className="login-note" role="alert">
+                  {uploadFormError}
+                </p>
+              )}
+              {adminError && (
+                <p className="login-note" role="alert">
+                  {adminError}
+                </p>
+              )}
+
+              <div className="upload-actions">
+                <button
+                  type="button"
+                  className="cancel-button"
+                  onClick={() => setShowUpload(false)}
+                >
+                  Mégse
+                </button>
+                <button
+                  type="submit"
+                  className="confirm-button"
+                  disabled={isAdminSaving || (!newTitle.trim() && !newNumber.trim())}
+                >
+                  {isAdminSaving ? "Mentés..." : "Mentés az adatbázisba"}
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       )}
@@ -878,8 +1030,8 @@ export default function App() {
     setIsLoginOpen(false);
   }
 
-  async function handleSaveSurveys(draftToSave: SurveyItem[]) {
-    if (!adminToken) return;
+  async function handleSaveSurveys(draftToSave: SurveyItem[]): Promise<boolean> {
+    if (!adminToken) return false;
     setIsAdminSaving(true);
     setAdminError(null);
     setAdminMessage(null);
@@ -895,15 +1047,17 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setAdminError(data.error || "Nem sikerült menteni a linkeket.");
-        return;
+        setAdminError(data.error || "Nem sikerült menteni a kérdőívet.");
+        return false;
       }
       if (Array.isArray(data.surveys)) {
         setSurveys(data.surveys);
       }
-      setAdminMessage(data.message || "Google Forms linkek elmentve.");
+      setAdminMessage(data.message || "Kérdőív és Google Forms link elmentve.");
+      return true;
     } catch {
       setAdminError("Hálózati hiba a mentés során.");
+      return false;
     } finally {
       setIsAdminSaving(false);
     }
@@ -1207,15 +1361,13 @@ export default function App() {
             {myResponses.length === 0 ? (
               <p className="login-note">Még nem érkezett vissza válasz a Google Formsból.</p>
             ) : (
-              <ul>
+              <ul className="response-list">
                 {myResponses.map((r) => (
                   <li key={r.id}>
-                    <span>
-                      <strong>
-                        [Kérdőív #{r.survey_number}] {r.question_text}
-                      </strong>
-                      <div>{r.answer_text}</div>
-                    </span>
+                    <strong>
+                      [Kérdőív #{r.survey_number}] {r.question_text}
+                    </strong>
+                    <div>{r.answer_text}</div>
                   </li>
                 ))}
               </ul>
