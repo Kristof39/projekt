@@ -318,15 +318,23 @@ app.put("/api/admin/surveys", requireAdmin, async (req, res) => {
     if (!Array.isArray(surveys)) return res.status(400).json({ error: "Érvénytelen kérdőívlista." });
 
     for (const item of surveys) {
-      if (!item?.number) continue;
+      const number = String(item?.number || "").trim();
+      const title = String(item?.title || "").trim();
+      if (!number || !title) continue;
+
       await pool.query(
         `INSERT INTO surveys (number, title, description, estimated_time, forms_url, updated_at)
          VALUES ($1, $2, $3, $4, $5, NOW())
          ON CONFLICT (number)
-         DO UPDATE SET forms_url = EXCLUDED.forms_url, updated_at = NOW()`,
+         DO UPDATE SET
+           title = EXCLUDED.title,
+           description = CASE WHEN EXCLUDED.description <> '' THEN EXCLUDED.description ELSE surveys.description END,
+           estimated_time = CASE WHEN EXCLUDED.estimated_time <> '' THEN EXCLUDED.estimated_time ELSE surveys.estimated_time END,
+           forms_url = EXCLUDED.forms_url,
+           updated_at = NOW()`,
         [
-          String(item.number).trim(),
-          String(item.title || `Kérdőív ${item.number}`).trim(),
+          number,
+          title,
           String(item.description || "").trim(),
           String(item.estimated_time || "5 perc").trim(),
           String(item.forms_url || "").trim(),
@@ -338,10 +346,13 @@ app.put("/api/admin/surveys", requireAdmin, async (req, res) => {
       "SELECT id, number, title, description, estimated_time, forms_url, updated_at FROM surveys ORDER BY number ASC"
     );
 
-    return res.status(200).json({ surveys: updated.rows, message: "Google Forms linkek sikeresen elmentve." });
+    return res.status(200).json({
+      surveys: updated.rows,
+      message: "Kérdőív és Google Forms link sikeresen elmentve az adatbázisba.",
+    });
   } catch (err) {
     console.error("Admin mentési hiba:", err);
-    return res.status(500).json({ error: "Szerverhiba a linkek mentésekor." });
+    return res.status(500).json({ error: "Szerverhiba a kérdőívek mentésekor." });
   }
 });
 
