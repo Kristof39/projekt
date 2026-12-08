@@ -123,10 +123,20 @@ function formatUserLabel(r: QuestionAnswer): string {
   return `Anonim (${shortToken})`;
 }
 
-function formatShortTime(iso: string): string {
+function formatSubmissionTime(iso: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Most";
-  return d.toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+  if (Number.isNaN(d.getTime())) return "—";
+  const now = new Date();
+  const isToday =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+
+  const timeStr = d.toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+  if (isToday) return `Ma, ${timeStr}`;
+
+  const dateStr = d.toLocaleDateString("hu-HU", { month: "2-digit", day: "2-digit" });
+  return `${dateStr} ${timeStr}`;
 }
 
 interface AdminDashboardProps {
@@ -191,19 +201,34 @@ function AdminDashboard({
   }, [allResponses]);
 
   const recentSubmissions = useMemo(() => {
-    return allResponses.slice(0, 6).map((r) => {
-      const matched = surveys.find(
-        (s) => String(s.number).trim() === String(r.survey_number || "").trim()
-      );
-      return {
+    const seen = new Set<string>();
+    const rows: { id: number; respondent: string; surveyName: string; timeText: string }[] = [];
+
+    for (const r of allResponses) {
+      const userKey = getUserFilterKey(r);
+      const surveyNum = String(r.survey_number || "").trim();
+      const minuteKey = r.submitted_at ? String(r.submitted_at).slice(0, 16) : String(r.id);
+      const dedupeKey = `${userKey}|${surveyNum}|${minuteKey}`;
+
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const matched = surveys.find((s) => String(s.number).trim() === surveyNum);
+      rows.push({
         id: r.id,
-        code: `KIT-${String(r.id).padStart(4, "0")}`,
-        respondent: r.user_id ? `Anonim #${r.user_id}` : formatUserLabel(r),
-        surveyName: r.survey_title || matched?.title || `Kérdőív #${r.survey_number}`,
-        timeText: formatShortTime(r.submitted_at),
-        answerPreview: r.answer_text || "Mentve",
-      };
-    });
+        respondent: r.user_id
+          ? `Anonim #${r.user_id}`
+          : r.anon_user_token
+            ? `Anonim (${r.anon_user_token.slice(0, 8)}...)`
+            : "Anonim kitöltő",
+        surveyName: r.survey_title || matched?.title || `Kérdőív #${surveyNum}`,
+        timeText: formatSubmissionTime(r.submitted_at),
+      });
+
+      if (rows.length >= 6) break;
+    }
+
+    return rows;
   }, [allResponses, surveys]);
 
   const userOptions = useMemo(() => {
@@ -491,32 +516,28 @@ function AdminDashboard({
                     <div
                       className="table-row table-header"
                       style={{
-                        gridTemplateColumns: "105px 125px 1.3fr 80px 1fr",
-                        minWidth: "560px",
+                        gridTemplateColumns: "1fr 1.4fr 110px",
+                        minWidth: "100%",
                       }}
                     >
-                      <span>Azonosító</span>
                       <span>Kitöltő</span>
                       <span>Kérdőív</span>
                       <span>Időpont</span>
-                      <span>Válasz</span>
                     </div>
                     {recentSubmissions.map((row) => (
                       <div
                         className="table-row"
                         key={row.id}
                         style={{
-                          gridTemplateColumns: "105px 125px 1.3fr 80px 1fr",
-                          minWidth: "560px",
+                          gridTemplateColumns: "1fr 1.4fr 110px",
+                          minWidth: "100%",
                         }}
                       >
-                        <strong style={{ color: "var(--sze-navy)" }}>{row.code}</strong>
-                        <span>{row.respondent}</span>
+                        <strong style={{ color: "var(--sze-navy)" }}>{row.respondent}</strong>
                         <span style={{ color: "var(--sze-navy)", fontWeight: 600 }}>
                           {row.surveyName}
                         </span>
                         <span>{row.timeText}</span>
-                        <span>{row.answerPreview}</span>
                       </div>
                     ))}
                   </div>
