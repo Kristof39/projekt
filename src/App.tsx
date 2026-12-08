@@ -248,14 +248,20 @@ export default function App() {
   }
 
   // Kérdőív URL összeállítása (ha be van lépve a felhasználó, átadjuk a tokent a Formsnak)
-  function buildSurveyHref(rawUrl: string) {
-    const clean = rawUrl.trim();
-    if (!clean) return "#";
-    if (!anonUser?.anon_user_token) return clean;
-    const separator = clean.includes("?") ? "&" : "?";
-    return `${clean}${separator}anon_id=${encodeURIComponent(anonUser.anon_user_token)}`;
+function buildSurveyHref(rawUrl: string) {
+  const clean = rawUrl.trim();
+  if (!clean) return "#";
+  if (!anonUser?.anon_user_token) return clean;
+
+  const encodedToken = encodeURIComponent(anonUser.anon_user_token);
+
+  if (clean.includes("ANON_TOKEN_HELYE")) {
+    return clean.replace(/ANON_TOKEN_HELYE/g, encodedToken);
   }
 
+  const separator = clean.includes("?") ? "&" : "?";
+  return `${clean}${separator}anon_id=${encodedToken}`;
+}
   return (
     <main>
       <nav className="nav shell" aria-label="Fő navigáció">
