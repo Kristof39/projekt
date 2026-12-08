@@ -123,6 +123,12 @@ function formatUserLabel(r: QuestionAnswer): string {
   return `Anonim (${shortToken})`;
 }
 
+function formatShortTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Most";
+  return d.toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+}
+
 interface AdminDashboardProps {
   adminEmail: string | null;
   adminName: string | null;
@@ -172,7 +178,7 @@ function AdminDashboard({
       ? "Áttekintés"
       : activePage === "surveys"
         ? "Kérdőívek"
-        : "Válaszok és elemzések";
+        : "Kitöltések";
 
   const activeSurveyCount = useMemo(
     () => surveys.filter((s) => Boolean(s.forms_url && s.forms_url.trim())).length,
@@ -183,6 +189,22 @@ function AdminDashboard({
     const keys = new Set(allResponses.map(getUserFilterKey));
     return keys.size;
   }, [allResponses]);
+
+  const recentSubmissions = useMemo(() => {
+    return allResponses.slice(0, 6).map((r) => {
+      const matched = surveys.find(
+        (s) => String(s.number).trim() === String(r.survey_number || "").trim()
+      );
+      return {
+        id: r.id,
+        code: `KIT-${String(r.id).padStart(4, "0")}`,
+        respondent: r.user_id ? `Anonim #${r.user_id}` : formatUserLabel(r),
+        surveyName: r.survey_title || matched?.title || `Kérdőív #${r.survey_number}`,
+        timeText: formatShortTime(r.submitted_at),
+        answerPreview: r.answer_text || "Mentve",
+      };
+    });
+  }, [allResponses, surveys]);
 
   const userOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -381,7 +403,7 @@ function AdminDashboard({
             onClick={() => setActivePage("analysis")}
           >
             <Chart />
-            Válaszok
+            Kitöltések
           </button>
         </nav>
         <div className="admin-profile">
@@ -425,9 +447,9 @@ function AdminDashboard({
           <>
             <section className="metric-grid" aria-label="Fő mutatók">
               <article>
-                <span>Összes mentett válaszsor</span>
-                <strong>{allResponses.length}</strong>
-                <small>{uniqueRespondentsCount} egyedi anonim kitöltőtől</small>
+                <span>Összes kitöltő</span>
+                <strong>{uniqueRespondentsCount}</strong>
+                <small>{allResponses.length} mentett válaszsor</small>
               </article>
               <article>
                 <span>Bekötött kérdőívek</span>
@@ -435,8 +457,8 @@ function AdminDashboard({
                 <small>{surveys.length} kérdőívből</small>
               </article>
               <article>
-                <span>Aktív kitöltők</span>
-                <strong>{uniqueRespondentsCount}</strong>
+                <span>Összes válaszsor</span>
+                <strong>{allResponses.length}</strong>
                 <small>Anonim azonosítóval rögzítve</small>
               </article>
               <article>
@@ -447,77 +469,57 @@ function AdminDashboard({
             </section>
 
             <section className="admin-content-grid">
-              <article className="admin-card response-chart-card">
+              <article className="admin-card">
                 <div className="card-heading">
                   <div>
-                    <span className="card-label">GYORS SZŰRÉS</span>
-                    <h2>Beérkezett válaszok emberenként és kérdőívenként</h2>
+                    <span className="card-label">KITÖLTÉSEK</span>
+                    <h2>Legutóbbi kitöltések</h2>
                   </div>
                   <button
                     type="button"
                     className="text-button"
                     onClick={() => setActivePage("analysis")}
                   >
-                    Teljes nézet <ChevronRight />
+                    Összes megtekintése <ChevronRight />
                   </button>
                 </div>
 
-                <div className="filter-bar">
-                  <label>
-                    Ember (anonim azonosító)
-                    <select
-                      value={selectedUserKey}
-                      onChange={(e) => setSelectedUserKey(e.target.value)}
-                    >
-                      <option value="all">Összes felhasználó</option>
-                      {userOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label>
-                    Kérdőív
-                    <select
-                      value={selectedSurveyNum}
-                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
-                    >
-                      <option value="all">Összes kérdőív</option>
-                      {surveyOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
-                    <button
-                      type="button"
-                      className="period-button"
-                      onClick={() => {
-                        setSelectedUserKey("all");
-                        setSelectedSurveyNum("all");
+                {recentSubmissions.length === 0 ? (
+                  <p className="login-note">Még nem érkezett kitöltés az adatbázisba.</p>
+                ) : (
+                  <div className="survey-table">
+                    <div
+                      className="table-row table-header"
+                      style={{
+                        gridTemplateColumns: "105px 125px 1.3fr 80px 1fr",
+                        minWidth: "560px",
                       }}
                     >
-                      Szűrők törlése
-                    </button>
-                  )}
-                </div>
-
-                {filteredResponses.length === 0 ? (
-                  <p className="login-note">Nincs a kiválasztott szűrésnek megfelelő válasz.</p>
-                ) : (
-                  <ul className="response-list">
-                    {filteredResponses.map((r) => (
-                      <li key={r.id}>
-                        <strong>{formatUserLabel(r)}</strong> — [#{r.survey_number}]{" "}
-                        <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
-                      </li>
+                      <span>Azonosító</span>
+                      <span>Kitöltő</span>
+                      <span>Kérdőív</span>
+                      <span>Időpont</span>
+                      <span>Válasz</span>
+                    </div>
+                    {recentSubmissions.map((row) => (
+                      <div
+                        className="table-row"
+                        key={row.id}
+                        style={{
+                          gridTemplateColumns: "105px 125px 1.3fr 80px 1fr",
+                          minWidth: "560px",
+                        }}
+                      >
+                        <strong style={{ color: "var(--sze-navy)" }}>{row.code}</strong>
+                        <span>{row.respondent}</span>
+                        <span style={{ color: "var(--sze-navy)", fontWeight: 600 }}>
+                          {row.surveyName}
+                        </span>
+                        <span>{row.timeText}</span>
+                        <span>{row.answerPreview}</span>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 )}
               </article>
 
@@ -525,7 +527,7 @@ function AdminDashboard({
                 <div className="card-heading">
                   <div>
                     <span className="card-label">ADATBÁZIS ÁLLAPOT</span>
-                    <h2>Válaszok összesítése</h2>
+                    <h2>Kitöltések aránya</h2>
                   </div>
                   <span className="trend-chip">{allResponses.length} sor</span>
                 </div>
@@ -538,7 +540,7 @@ function AdminDashboard({
                   </div>
                   <div className="donut-copy">
                     <strong>Élő adatkapcsolat</strong>
-                    <p>A Google Forms beküldések automatikusan megjelennek a válaszok nézetben.</p>
+                    <p>A Google Forms beküldések automatikusan megjelennek a kitöltések között.</p>
                   </div>
                 </div>
               </article>
@@ -647,8 +649,8 @@ function AdminDashboard({
             <article className="admin-card full-analysis">
               <div className="card-heading">
                 <div>
-                  <span className="card-label">RÉSZLETES NÉZET</span>
-                  <h2>Válaszok szűrése emberenként és kérdőívenként</h2>
+                  <span className="card-label">KITÖLTÉSEK</span>
+                  <h2>Kitöltések szűrése emberenként és kérdőívenként</h2>
                 </div>
               </div>
 
@@ -696,7 +698,7 @@ function AdminDashboard({
               </div>
 
               {groupedBySurvey.length === 0 ? (
-                <p className="login-note">Nincs megjeleníthető válasz a jelenlegi szűrés mellett.</p>
+                <p className="login-note">Nincs megjeleníthető kitöltés a jelenlegi szűrés mellett.</p>
               ) : (
                 <div className="analysis-grid">
                   {groupedBySurvey.map((group) => (
