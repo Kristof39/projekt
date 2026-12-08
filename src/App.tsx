@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -28,6 +28,48 @@ const Close = () => (
   </svg>
 );
 
+const Grid = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+    <rect x="3" y="3" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+    <rect x="12" y="3" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+    <rect x="3" y="12" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+    <rect x="12" y="12" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+  </svg>
+);
+
+const Document = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+    <path d="M5 2.8h6.4L15 6.4v10.8H5V2.8Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M11 3v4h4M7.5 10h5M7.5 13h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const Chart = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+    <path d="M3 17V9h3v8M8.5 17V3h3v14M14 17v-6h3v6M2 17h16" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+  </svg>
+);
+
+const Upload = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+    <path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M4 11v5h12v-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const Logout = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+    <path d="M8 4H4v12h4M12 6l4 4-4 4M7 10h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const More = () => (
+  <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
+    <circle cx="4" cy="10" r="1.4" />
+    <circle cx="10" cy="10" r="1.4" />
+    <circle cx="16" cy="10" r="1.4" />
+  </svg>
+);
+
 const points = [
   "A kutatási motivációt alakító tényezők megértése",
   "A lelki egyensúly átgondolása az egyetemi életben",
@@ -41,6 +83,7 @@ interface SurveyItem {
   description: string;
   estimated_time: string;
   forms_url: string;
+  updated_at?: string;
 }
 
 const initialSurveys: SurveyItem[] = [
@@ -68,538 +111,519 @@ interface QuestionAnswer {
   submitted_at: string;
 }
 
-export default function App() {
-  const [surveys, setSurveys] = useState<SurveyItem[]>(initialSurveys);
+function getUserFilterKey(r: QuestionAnswer): string {
+  if (r.user_id) return `id:${r.user_id}`;
+  if (r.anon_user_token) return `token:${r.anon_user_token}`;
+  return "unknown";
+}
 
-  // Egységes bejelentkezés állapotai
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authMessage, setAuthMessage] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+function formatUserLabel(r: QuestionAnswer): string {
+  const shortToken = r.anon_user_token ? `${r.anon_user_token.slice(0, 8)}...` : "ismeretlen";
+  if (r.user_id) return `Anonim #${r.user_id} (${shortToken})`;
+  return `Anonim (${shortToken})`;
+}
 
-  // Anonim felhasználó
-  const [anonUser, setAnonUser] = useState<AnonUser | null>(() => {
-    try {
-      const saved = localStorage.getItem("anonUser");
-      return saved ? (JSON.parse(saved) as AnonUser) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [isResultOpen, setIsResultOpen] = useState(false);
-  const [myResponses, setMyResponses] = useState<QuestionAnswer[]>([]);
+interface AdminDashboardProps {
+  adminEmail: string | null;
+  adminName: string | null;
+  surveys: SurveyItem[];
+  allResponses: QuestionAnswer[];
+  isAdminSaving: boolean;
+  adminError: string | null;
+  adminMessage: string | null;
+  onSaveSurveys: (draft: SurveyItem[]) => Promise<void>;
+  onRefreshResponses: () => Promise<void>;
+  onLogout: () => void;
+}
 
-  // Admin állapotok
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [adminToken, setAdminToken] = useState<string | null>(() => sessionStorage.getItem("adminToken"));
-  const [adminError, setAdminError] = useState<string | null>(null);
-  const [adminMessage, setAdminMessage] = useState<string | null>(null);
-  const [draftSurveys, setDraftSurveys] = useState<SurveyItem[]>(initialSurveys);
-  const [allResponses, setAllResponses] = useState<QuestionAnswer[]>([]);
-  const [isAdminSaving, setIsAdminSaving] = useState(false);
+function AdminDashboard({
+  adminEmail,
+  adminName,
+  surveys,
+  allResponses,
+  isAdminSaving,
+  adminError,
+  adminMessage,
+  onSaveSurveys,
+  onRefreshResponses,
+  onLogout,
+}: AdminDashboardProps) {
+  const [activePage, setActivePage] = useState<"overview" | "surveys" | "analysis">("overview");
+  const [draftSurveys, setDraftSurveys] = useState<SurveyItem[]>(surveys);
+  const [selectedUserKey, setSelectedUserKey] = useState<string>("all");
+  const [selectedSurveyNum, setSelectedSurveyNum] = useState<string>("all");
+
+  const [uploadedFile, setUploadedFile] = useState("");
+  const [showUpload, setShowUpload] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/surveys`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.surveys) && data.surveys.length > 0) {
-          setSurveys(data.surveys);
-          setDraftSurveys(data.surveys);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    setDraftSurveys(surveys);
+  }, [surveys]);
 
-  useEffect(() => {
-    if (!anonUser?.anon_user_token) return;
-    fetch(`${API_URL}/api/responses?anon_user_token=${encodeURIComponent(anonUser.anon_user_token)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.responses)) {
-          setMyResponses(data.responses);
-        }
-      })
-      .catch(() => {});
-  }, [anonUser, isResultOpen]);
+  const pageTitle =
+    activePage === "overview"
+      ? "Áttekintés"
+      : activePage === "surveys"
+        ? "Kérdőívek"
+        : "Válaszok és elemzések";
 
-  async function loadAdminData(token: string) {
-    try {
-      const res = await fetch(`${API_URL}/api/admin/responses`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.responses)) {
-          setAllResponses(data.responses);
-        }
+  const activeSurveyCount = useMemo(
+    () => surveys.filter((s) => Boolean(s.forms_url && s.forms_url.trim())).length,
+    [surveys]
+  );
+
+  const uniqueRespondentsCount = useMemo(() => {
+    const keys = new Set(allResponses.map(getUserFilterKey));
+    return keys.size;
+  }, [allResponses]);
+
+  const userOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    allResponses.forEach((r) => {
+      const key = getUserFilterKey(r);
+      if (!map.has(key)) {
+        map.set(key, formatUserLabel(r));
       }
-    } catch {}
-  }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [allResponses]);
 
-  async function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAuthError(null);
-    setAuthMessage(null);
-
-    const trimmedEmail = email.trim().toLowerCase();
-
-    if (!trimmedEmail || !password.trim()) {
-      setAuthError("Kérjük, adja meg az e-mail-címet és a jelszót is.");
-      return;
-    }
-
-    if (!EMAIL_REGEX.test(trimmedEmail)) {
-      setAuthError("Kérjük, érvényes e-mail-címet adjon meg.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const response = await fetch(`${API_URL}/api/auth/anon`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmedEmail, password }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setAuthError(data.error || "Sikertelen belépés.");
-        return;
+  const surveyOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    surveys.forEach((s) => {
+      const num = String(s.number).trim();
+      map.set(num, `${num} – ${s.title}`);
+    });
+    allResponses.forEach((r) => {
+      const num = String(r.survey_number || "").trim();
+      if (num && !map.has(num)) {
+        map.set(num, r.survey_title ? `${num} – ${r.survey_title}` : `Kérdőív ${num}`);
       }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [surveys, allResponses]);
 
-      // Ha ADMIN lépett be: átirányítás az Admin panelre!
-      if (data.role === "admin") {
-        setAdminToken(data.token);
-        sessionStorage.setItem("adminToken", data.token);
-        setPassword("");
-        setIsLoginOpen(false);
-        setDraftSurveys(surveys);
-        setIsAdminOpen(true);
-        await loadAdminData(data.token);
-        return;
+  const filteredResponses = useMemo(() => {
+    return allResponses.filter((r) => {
+      const matchUser = selectedUserKey === "all" || getUserFilterKey(r) === selectedUserKey;
+      const matchSurvey =
+        selectedSurveyNum === "all" || String(r.survey_number || "").trim() === selectedSurveyNum;
+      return matchUser && matchSurvey;
+    });
+  }, [allResponses, selectedUserKey, selectedSurveyNum]);
+
+  const groupedBySurvey = useMemo(() => {
+    const groups = new Map<
+      string,
+      { surveyNumber: string; surveyTitle: string; items: QuestionAnswer[] }
+    >();
+
+    filteredResponses.forEach((r) => {
+      const num = String(r.survey_number || "").trim() || "?";
+      const matchedSurvey = surveys.find((s) => String(s.number).trim() === num);
+      const title = r.survey_title || matchedSurvey?.title || `Kérdőív ${num}`;
+      if (!groups.has(num)) {
+        groups.set(num, { surveyNumber: num, surveyTitle: title, items: [] });
       }
+      groups.get(num)!.items.push(r);
+    });
 
-      // Ha normál felhasználó lépett be
-      setAnonUser(data.user);
-      localStorage.setItem("anonUser", JSON.stringify(data.user));
-      setAuthMessage(data.message || "Sikeres anonim belépés.");
-      setPassword("");
-    } catch {
-      setAuthError("Nem sikerült elérni a szervert. Ha éppen ébred, próbálja újra fél perc múlva.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
+    return Array.from(groups.values());
+  }, [filteredResponses, surveys]);
 
-  function handleAnonLogout() {
-    setAnonUser(null);
-    setMyResponses([]);
-    localStorage.removeItem("anonUser");
-    setAuthMessage("Kilépett az anonim munkamenetből.");
-  }
+  const surveyRows = useMemo(() => {
+    return surveys.map((s) => {
+      const countForSurvey = allResponses.filter(
+        (r) => String(r.survey_number || "").trim() === String(s.number).trim()
+      ).length;
+      const hasLink = Boolean(s.forms_url && s.forms_url.trim());
+      return {
+        ...s,
+        responseCount: countForSurvey,
+        status: hasLink ? "Aktív" : "Linkre vár",
+        updatedText: s.updated_at
+          ? new Date(s.updated_at).toLocaleString("hu-HU")
+          : "Nincs frissítve",
+        rate: Math.min(100, countForSurvey * 10),
+      };
+    });
+  }, [surveys, allResponses]);
 
-  function handleAdminLogout() {
-    setAdminToken(null);
-    sessionStorage.removeItem("adminToken");
-    setAllResponses([]);
-    setIsAdminOpen(false);
-  }
+  const handleFile = (file?: File) => {
+    if (!file) return;
+    setUploadedFile(file.name);
+  };
 
-  function handleDraftUrlChange(index: number, value: string) {
+  const handleDraftUrlChange = (index: number, value: string) => {
     setDraftSurveys((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, forms_url: value } : item))
     );
-  }
+  };
 
-  async function handleSaveSurveys(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!adminToken) return;
-    setIsAdminSaving(true);
-    setAdminError(null);
-    setAdminMessage(null);
+  const handleSaveSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await onSaveSurveys(draftSurveys);
+  };
 
-    try {
-      const res = await fetch(`${API_URL}/api/admin/surveys`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ surveys: draftSurveys }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAdminError(data.error || "Nem sikerült menteni a linkeket.");
-        return;
-      }
-      if (Array.isArray(data.surveys)) {
-        setSurveys(data.surveys);
-        setDraftSurveys(data.surveys);
-      }
-      setAdminMessage(data.message || "Google Forms linkek elmentve.");
-    } catch {
-      setAdminError("Hálózati hiba a mentés során.");
-    } finally {
-      setIsAdminSaving(false);
-    }
-  }
+  const displayName = adminName || adminEmail || "Adminisztrátor";
+  const initials = displayName
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
-  // Kérdőív URL összeállítása (ha be van lépve a felhasználó, átadjuk a tokent a Formsnak)
-function buildSurveyHref(rawUrl: string) {
-  const clean = rawUrl.trim();
-  if (!clean) return "#";
-  if (!anonUser?.anon_user_token) return clean;
-
-  const encodedToken = encodeURIComponent(anonUser.anon_user_token);
-
-  if (clean.includes("ANON_TOKEN_HELYE")) {
-    return clean.replace(/ANON_TOKEN_HELYE/g, encodedToken);
-  }
-
-  const separator = clean.includes("?") ? "&" : "?";
-  return `${clean}${separator}anon_id=${encodedToken}`;
-}
   return (
-    <main>
-      <nav className="nav shell" aria-label="Fő navigáció">
-        <a className="brand" href="#" aria-label="Széchenyi István Egyetem – Kutatói Körkép kezdőlap">
-          <span className="university-logo">
-            <img src="/szechenyi-istvan-egyetem-logo.png" alt="" />
+    <main className="admin-app">
+      <aside className="admin-sidebar">
+        <div className="admin-brand">
+          <img src="/szechenyi-istvan-egyetem-logo.png" alt="Széchenyi István Egyetem" />
+          <span>Kutatói Körkép</span>
+        </div>
+        <nav className="admin-nav" aria-label="Admin navigáció">
+          <button
+            type="button"
+            className={activePage === "overview" ? "active" : ""}
+            onClick={() => setActivePage("overview")}
+          >
+            <Grid />
+            Áttekintés
+          </button>
+          <button
+            type="button"
+            className={activePage === "surveys" ? "active" : ""}
+            onClick={() => setActivePage("surveys")}
+          >
+            <Document />
+            Kérdőívek
+          </button>
+          <button
+            type="button"
+            className={activePage === "analysis" ? "active" : ""}
+            onClick={() => setActivePage("analysis")}
+          >
+            <Chart />
+            Válaszok
+          </button>
+        </nav>
+        <div className="admin-profile">
+          <span className="profile-avatar">{initials || "AD"}</span>
+          <span>
+            <strong>{displayName}</strong>
+            <small>{adminEmail || "Admin jogosultság"}</small>
           </span>
-        </a>
-        <div className="nav-actions">
-          <a className="nav-link" href="#about">A kutatásról</a>
-          {adminToken && (
-            <button
-              className="nav-link"
-              type="button"
-              onClick={() => {
-                setDraftSurveys(surveys);
-                setIsAdminOpen(true);
-                loadAdminData(adminToken);
-              }}
-              style={{ background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}
-            >
-              Admin felület
-            </button>
-          )}
-          {anonUser && (
-            <button
-              className="nav-link"
-              type="button"
-              onClick={() => setIsResultOpen(true)}
-              style={{ background: "none", border: "none", cursor: "pointer" }}
-            >
-              Válaszaim ({myResponses.length})
-            </button>
-          )}
-          <button className="login-button" type="button" onClick={() => setIsLoginOpen(true)}>
-            <User />
-            {anonUser ? `Anonim #${anonUser.id}` : adminToken ? "Admin" : "Bejelentkezés"}
+          <button type="button" onClick={onLogout} aria-label="Kijelentkezés">
+            <Logout />
           </button>
         </div>
-      </nav>
+      </aside>
 
-      <section className="hero shell">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span />
-            Oktatói kutatási felmérés
-          </div>
-          <h1>Mi befolyásolja az oktatók kutatási motivációját?</h1>
-          <p className="lede">
-            Segítsen megérteni, hogyan hat a lelki egyensúly, az egyetemi
-            leterheltség és a munkahelyi környezet a kutatási kedvre.
-          </p>
-          <div className="actions">
-            <a className="primary-button" href="#participate">
-              Kérdőívek megtekintése <ChevronRight />
-            </a>
-            <span className="time-note">A kitöltés körülbelül 8–10 perc</span>
-          </div>
-        </div>
-
-        <div className="visual" aria-label="A kutatási motiváció és a lelki egyensúly kapcsolata">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="balance-card">
-            <span className="mini-label">A kutatás fókusza</span>
-            <div className="balance-row">
-              <div>
-                <strong>Kutatás</strong>
-                <span>Motiváció</span>
-              </div>
-              <div className="balance-line"><i /></div>
-              <div>
-                <strong>Jóllét</strong>
-                <span>Lelki egyensúly</span>
-              </div>
-            </div>
-            <div className="insight">
-              <span className="insight-icon">i</span>
-              <p>Minden nézőpont segít teljesebbé tenni a képet.</p>
-            </div>
-          </div>
-          <span className="dot dot-one" />
-          <span className="dot dot-two" />
-          <span className="dot dot-three" />
-        </div>
-      </section>
-
-      <section className="surveys shell" id="participate">
-        <div className="surveys-heading">
+      <section className="admin-main">
+        <header className="admin-header">
           <div>
-            <span className="section-index">KÉRDŐÍVEK</span>
-            <h2>Válasszon témakört</h2>
+            <span className="admin-kicker">Adminisztráció</span>
+            <h1>{pageTitle}</h1>
           </div>
-          <p>
-            A kérdőívek külön-külön is kitölthetők. Mutasson egy kártyára a
-            rövid ismertető megtekintéséhez.
-          </p>
-        </div>
-        <div className="survey-grid">
-          {surveys.map((survey) => {
-            const isExternal = Boolean(survey.forms_url && survey.forms_url.trim());
-            const href = isExternal ? buildSurveyHref(survey.forms_url) : "#";
-            return (
-              <a
-                className="survey-card"
-                href={href}
-                target={isExternal ? "_blank" : undefined}
-                rel={isExternal ? "noopener noreferrer" : undefined}
-                key={survey.number}
-                aria-label={`${survey.title} kérdőív, ${survey.estimated_time}`}
-              >
-                <span className="survey-card-inner">
-                  <span className="survey-face survey-front">
-                    <span className="survey-number">{survey.number}</span>
-                    <span className="survey-title">{survey.title}</span>
-                    <span className="survey-meta">
-                      {survey.estimated_time}
-                      <ChevronRight />
-                    </span>
-                  </span>
-                  <span className="survey-face survey-back">
-                    <span className="mini-label">Rövid ismertető</span>
-                    <span className="survey-description">{survey.description}</span>
-                    <span className="survey-start">
-                      {isExternal ? "Google Forms megnyitása" : "Kitöltés indítása"} <ChevronRight />
-                    </span>
-                  </span>
-                </span>
-              </a>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="study-strip" id="about">
-        <div className="shell study-grid">
-          <div>
-            <span className="section-index">01</span>
-            <h2>Miért fontos az Ön nézőpontja?</h2>
-          </div>
-          <div className="study-copy">
-            <p>
-              A kutatási érdeklődést ritkán alakítja egyetlen tényező. Válaszai
-              segítenek feltárni a személyes jóllét és az oktatói munka
-              mindennapi valósága közötti kapcsolatot.
-            </p>
-            <ul>
-              {points.map((point) => (
-                <li key={point}><span><Check /></span>{point}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section className="participate shell">
-        <div>
-          <span className="mini-label">Bizalmas és önkéntes</span>
-          <h2>Tapasztalata hozzájárulhat az érdemi változáshoz.</h2>
-        </div>
-        <div className="participate-action">
-          <p>A válaszokat bizalmasan kezeljük, és kizárólag tudományos kutatási célra használjuk.</p>
-          <a className="text-link" href="#participate">
-            Kérdőív indítása <ChevronRight />
-          </a>
-        </div>
-      </section>
-
-      <footer className="shell">
-        <span>Egyetemi oktatói kutatási projekt</span>
-        <span>A részvétel önkéntes</span>
-      </footer>
-
-      {/* Egységes Bejelentkezés modal (Felhasználó + Admin) */}
-      {isLoginOpen && (
-        <div className="login-overlay" role="presentation" onMouseDown={() => setIsLoginOpen(false)}>
-          <section
-            className="login-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="login-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button className="login-close" type="button" aria-label="Bejelentkezés bezárása" onClick={() => setIsLoginOpen(false)}>
-              <Close />
+          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+            <button
+              className="period-button"
+              type="button"
+              onClick={() => onRefreshResponses()}
+            >
+              Adatok frissítése
             </button>
-            <span className="login-kicker">Oktatói felület</span>
-            <h2 id="login-title">Bejelentkezés</h2>
-            <p className="login-intro">Lépjen be e-mail-címével és jelszavával. A rendszer csak anonim hash-azonosítót tárol.</p>
-            <form className="login-form" onSubmit={handleLoginSubmit}>
-              <label>
-                E-mail-cím
-                <input
-                  type="email"
-                  placeholder="nev@sze.hu"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-              <label>
-                Jelszó
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <button className="login-submit" type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Belépés..." : "Bejelentkezés"} <ChevronRight />
-              </button>
-            </form>
+            <button
+              className="admin-upload-button"
+              type="button"
+              onClick={() => setShowUpload(true)}
+            >
+              <Upload />
+              Kérdőív feltöltése
+            </button>
+          </div>
+        </header>
 
-            {anonUser && (
-              <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        {activePage === "overview" && (
+          <>
+            <section className="metric-grid" aria-label="Fő mutatók">
+              <article>
+                <span>Összes mentett válaszsor</span>
+                <strong>{allResponses.length}</strong>
+                <small>{uniqueRespondentsCount} egyedi anonim kitöltőtől</small>
+              </article>
+              <article>
+                <span>Bekötött kérdőívek</span>
+                <strong>{activeSurveyCount}</strong>
+                <small>{surveys.length} kérdőívből</small>
+              </article>
+              <article>
+                <span>Aktív kitöltők</span>
+                <strong>{uniqueRespondentsCount}</strong>
+                <small>Anonim azonosítóval rögzítve</small>
+              </article>
+              <article>
+                <span>Kérdőív témakörök</span>
+                <strong>{surveys.length}</strong>
+                <small>01 – 06 sorszámozással</small>
+              </article>
+            </section>
+
+            <section className="admin-content-grid">
+              <article className="admin-card response-chart-card">
+                <div className="card-heading">
+                  <div>
+                    <span className="card-label">GYORS SZŰRÉS</span>
+                    <h2>Beérkezett válaszok emberenként és kérdőívenként</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setActivePage("analysis")}
+                  >
+                    Teljes nézet <ChevronRight />
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
+                    <span>Ember (anonim azonosító)</span>
+                    <select
+                      value={selectedUserKey}
+                      onChange={(e) => setSelectedUserKey(e.target.value)}
+                      style={{ padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                    >
+                      <option value="all">Összes felhasználó</option>
+                      {userOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
+                    <span>Kérdőív</span>
+                    <select
+                      value={selectedSurveyNum}
+                      onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                      style={{ padding: "0.45rem 0.65rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                    >
+                      <option value="all">Összes kérdőív</option>
+                      {surveyOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {(selectedUserKey !== "all" || selectedSurveyNum !== "all") && (
+                    <button
+                      type="button"
+                      className="period-button"
+                      style={{ alignSelf: "flex-end" }}
+                      onClick={() => {
+                        setSelectedUserKey("all");
+                        setSelectedSurveyNum("all");
+                      }}
+                    >
+                      Szűrők törlése
+                    </button>
+                  )}
+                </div>
+
+                {filteredResponses.length === 0 ? (
+                  <p className="login-note">Nincs a kiválasztott szűrésnek megfelelő válasz.</p>
+                ) : (
+                  <ul style={{ paddingLeft: "1.1rem", fontSize: "0.88rem", maxHeight: "260px", overflowY: "auto" }}>
+                    {filteredResponses.map((r) => (
+                      <li key={r.id} style={{ marginBottom: "0.55rem" }}>
+                        <strong>{formatUserLabel(r)}</strong> — <span>[#{r.survey_number}]</span>{" "}
+                        <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+
+              <article className="admin-card wellbeing-card">
+                <div className="card-heading">
+                  <div>
+                    <span className="card-label">ADATBÁZIS ÁLLAPOT</span>
+                    <h2>Válaszok összesítése</h2>
+                  </div>
+                  <span className="trend-chip">{allResponses.length} sor</span>
+                </div>
+                <div className="donut-wrap">
+                  <div className="donut">
+                    <span>
+                      <strong>{uniqueRespondentsCount}</strong>
+                      <small>kitöltő</small>
+                    </span>
+                  </div>
+                  <div className="donut-copy">
+                    <strong>Élő adatkapcsolat</strong>
+                    <p>A Google Forms beküldések automatikusan jelennek meg a válaszok nézetben.</p>
+                  </div>
+                </div>
+              </article>
+            </section>
+          </>
+        )}
+
+        {(activePage === "overview" || activePage === "surveys") && (
+          <section className="admin-card survey-table-card">
+            <div className="card-heading">
+              <div>
+                <span className="card-label">KÉRDŐÍVEK</span>
+                <h2>{activePage === "surveys" ? "Kérdőívek és Google Forms linkek" : "Kérdőívek állapota"}</h2>
+              </div>
+              {activePage === "overview" && (
                 <button
                   type="button"
-                  onClick={handleAnonLogout}
-                  style={{ background: "transparent", border: "1px solid currentColor", borderRadius: "6px", padding: "0.45rem 0.8rem", cursor: "pointer" }}
+                  className="text-button"
+                  onClick={() => setActivePage("surveys")}
                 >
-                  Kilépés az anonim fiókból
+                  Linkek szerkesztése <ChevronRight />
                 </button>
-              </div>
-            )}
-
-            {authError && <p className="login-note" role="alert">{authError}</p>}
-            {authMessage && (
-              <p className="login-note">
-                {authMessage} {anonUser ? `(Anonim ID: #${anonUser.id})` : ""}
-              </p>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* Saját kérdésenkénti válaszok megtekintése */}
-      {isResultOpen && (
-        <div className="login-overlay" role="presentation" onMouseDown={() => setIsResultOpen(false)}>
-          <section
-            className="login-panel"
-            role="dialog"
-            aria-modal="true"
-            style={{ maxWidth: "560px", maxHeight: "85vh", overflowY: "auto" }}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button className="login-close" type="button" aria-label="Ablak bezárása" onClick={() => setIsResultOpen(false)}>
-              <Close />
-            </button>
-            <span className="login-kicker">Anonim ID: #{anonUser?.id}</span>
-            <h2>Mentett válaszaim</h2>
-            <p className="login-intro">A Google Formsban beküldött válaszaid kérdésenként rögzítve:</p>
-
-            {myResponses.length === 0 ? (
-              <p className="login-note">Még nem érkezett vissza válasz a Google Formsból.</p>
-            ) : (
-              <ul style={{ marginTop: "0.6rem", paddingLeft: "1.1rem", fontSize: "0.88rem" }}>
-                {myResponses.map((r) => (
-                  <li key={r.id} style={{ marginBottom: "0.55rem" }}>
-                    <strong>[Kérdőív #{r.survey_number}] {r.question_text}</strong>
-                    <div style={{ opacity: 0.85 }}>{r.answer_text}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* Admin felület (automatikusan ide irányít admin belépés után) */}
-      {isAdminOpen && adminToken && (
-        <div className="login-overlay" role="presentation" onMouseDown={() => setIsAdminOpen(false)}>
-          <section
-            className="login-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="admin-title"
-            style={{ maxWidth: "720px", maxHeight: "88vh", overflowY: "auto" }}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button className="login-close" type="button" aria-label="Admin panel bezárása" onClick={() => setIsAdminOpen(false)}>
-              <Close />
-            </button>
-            <span className="login-kicker">Adminisztráció</span>
-            <h2 id="admin-title">Kérdőívek és kérdésenkénti válaszok</h2>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}>
-              <span style={{ fontSize: "0.88rem" }}>Belépve adminként</span>
-              <button
-                type="button"
-                onClick={handleAdminLogout}
-                style={{ background: "transparent", border: "1px solid currentColor", borderRadius: "6px", padding: "0.35rem 0.7rem", cursor: "pointer" }}
-              >
-                Admin kijelentkezés
-              </button>
-            </div>
-
-            <form className="login-form" onSubmit={handleSaveSurveys}>
-              <strong style={{ fontSize: "0.95rem" }}>Google Forms linkek feltöltése / frissítése</strong>
-              {draftSurveys.map((s, idx) => (
-                <label key={s.number}>
-                  {s.number} – {s.title}
-                  <input
-                    type="url"
-                    placeholder="https://docs.google.com/forms/..."
-                    value={s.forms_url}
-                    onChange={(e) => handleDraftUrlChange(idx, e.target.value)}
-                  />
-                </label>
-              ))}
-              <button className="login-submit" type="submit" disabled={isAdminSaving}>
-                {isAdminSaving ? "Mentés..." : "Linkek mentése"} <ChevronRight />
-              </button>
-            </form>
-
-            {adminError && <p className="login-note" role="alert">{adminError}</p>}
-            {adminMessage && <p className="login-note">{adminMessage}</p>}
-
-            <div style={{ marginTop: "1.4rem" }}>
-              <strong style={{ fontSize: "0.95rem" }}>Beérkezett válaszok kérdésenként ({allResponses.length} db)</strong>
-              {allResponses.length === 0 ? (
-                <p className="login-note">Még nincs beérkezett válasz.</p>
-              ) : (
-                <ul style={{ marginTop: "0.5rem", paddingLeft: "1.1rem", fontSize: "0.86rem" }}>
-                  {allResponses.map((r) => (
-                    <li key={r.id} style={{ marginBottom: "0.55rem" }}>
-                      <strong>Anonim #{r.user_id ?? "?"}</strong> — Kérdőív #{r.survey_number}: <em>{r.question_text}</em> → <strong>{r.answer_text}</strong>
-                    </li>
-                  ))}
-                </ul>
               )}
             </div>
+
+            <div className="survey-table">
+              <div className="table-row table-header">
+                <span>Név</span>
+                <span>Válaszsorok</span>
+                <span>Arány</span>
+                <span>Állapot</span>
+                <span>Frissítve</span>
+                <span />
+              </div>
+              {surveyRows.map((survey) => (
+                <div className="table-row" key={survey.number}>
+                  <span className="table-title">
+                    <i>
+                      <Document />
+                    </i>
+                    {survey.number} – {survey.title}
+                  </span>
+                  <span>{survey.responseCount}</span>
+                  <span className="rate-cell">
+                    <i>
+                      <b style={{ width: `${survey.rate}%` }} />
+                    </i>
+                    {survey.rate}%
+                  </span>
+                  <span>
+                    <b className={`status ${survey.status === "Aktív" ? "active-status" : ""}`}>
+                      {survey.status}
+                    </b>
+                  </span>
+                  <span>{survey.updatedText}</span>
+                  <button
+                    type="button"
+                    className="more-button"
+                    onClick={() => setActivePage("surveys")}
+                    aria-label={`${survey.title} szerkesztése`}
+                  >
+                    <More />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {activePage === "surveys" && (
+              <form className="login-form" onSubmit={handleSaveSubmit} style={{ marginTop: "1.5rem" }}>
+                <strong style={{ fontSize: "0.95rem" }}>
+                  Előre kitöltött Google Forms linkek beállítása (ANON_TOKEN_HELYE helyőrzővel)
+                </strong>
+                {draftSurveys.map((s, idx) => (
+                  <label key={s.number}>
+                    {s.number} – {s.title}
+                    <input
+                      type="url"
+                      placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry.XXXX=ANON_TOKEN_HELYE"
+                      value={s.forms_url}
+                      onChange={(e) => handleDraftUrlChange(idx, e.target.value)}
+                    />
+                  </label>
+                ))}
+                <button className="login-submit" type="submit" disabled={isAdminSaving}>
+                  {isAdminSaving ? "Mentés..." : "Linkek mentése"} <ChevronRight />
+                </button>
+                {adminError && (
+                  <p className="login-note" role="alert">
+                    {adminError}
+                  </p>
+                )}
+                {adminMessage && <p className="login-note">{adminMessage}</p>}
+              </form>
+            )}
           </section>
-        </div>
-      )}
-    </main>
-  );
-}
+        )}
+
+        {activePage === "analysis" && (
+          <section className="admin-card">
+            <div className="card-heading">
+              <div>
+                <span className="card-label">RÉSZLETES NÉZET</span>
+                <h2>Válaszok szűrése emberenként és kérdőívenként</h2>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "0.85rem", flexWrap: "wrap", marginBottom: "1.2rem" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
+                <span>Ember</span>
+                <select
+                  value={selectedUserKey}
+                  onChange={(e) => setSelectedUserKey(e.target.value)}
+                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                >
+                  <option value="all">Összes felhasználó</option>
+                  {userOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.85rem" }}>
+                <span>Kérdőív</span>
+                <select
+                  value={selectedSurveyNum}
+                  onChange={(e) => setSelectedSurveyNum(e.target.value)}
+                  style={{ padding: "0.5rem 0.7rem", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+                >
+                  <option value="all">Összes kérdőív</option>
+                  {surveyOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                className="period-button"
+                style={{ alignSelf: "flex-end" }}
+                onClick={() => {
+                  setSelectedUserKey("all");
+                  setSelectedSurveyNum("all");
+                }}
+              >
+                Szűrők törlése
+              </button>
+            </div>
+
+            {groupedBySurvey.length === 0 ? (
+              <p className="login-note">Nincs megjeleníthető válasz a jelenlegi szűrés mellett.</p>
+            ) : (
+              <div style={{ display: "grid", gap: "1rem" }}>
+                {groupedBySurvey.map((group) => (
+                  <article key={group.surveyNumber} className="admin-card">
+                    <h3 style={{ marginBottom: "0.6rem" }}>
+                      {group.surveyNumber} – {group.surveyTitle} ({group.items.length} válaszsor)
+                    </h3>
+                    <ul style={{ paddingLeft: "1.1rem", fontSize: "0
